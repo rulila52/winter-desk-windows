@@ -1,0 +1,8 @@
+# Changelog
+
+## 0.1.0 — 25.12.2026 (Windows source preview)
+
+- Ported the Winter Desk macOS design to native C# / WPF for Windows.
+- Added independent per-display compositions, main/all screen selection, safe mode exits, ornaments/garlands, gifts, snowballs, snowmen, and surprise/undo.
+- Added snowfall, light modes, temporary backdrop, optional wandering deer, above-window effects, periodic greeting, startup toggle and tray controls.
+- Added local SDK setup, self-contained build, install/update/uninstall scripts, model and offscreen WPF tests. Physical Windows interaction still requires acceptance.

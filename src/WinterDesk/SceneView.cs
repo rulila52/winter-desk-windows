@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using WinterDesk.Core;
+
+namespace WinterDesk;
+internal sealed partial class SceneView : FrameworkElement
+{
+    readonly Random random=new();
+    readonly List<Flake> flakes=[];
+    readonly List<SceneEffect> effects=[];
+    readonly List<DeskPoint> stroke=[];
+    bool strokeEnded, movingTree;
+    int ornamentIndex=-1;
+    Vector offset;
+    double time;
+    readonly Action changed;
+    public DeskComposition Composition {get;set;}
+    public WinterSettings Settings {get;}
+    public DeskMode Mode {get;private set;}
+    public DeskTool Tool {get;private set;}
+    public OrnamentColor Color {get;private set;}
+    static readonly DeskPoint[] GiftPositions=[new(.23,.015),new(.50,.012),new(.78,.015)];
+    sealed record Flake(double X,double Y,double Speed,double Radius,double Drift);
+    sealed record SceneEffect(Point Start,Point End,double Age,bool Gift);
+    public SceneView(WinterSettings settings,DeskComposition composition,Action changed){
+        Settings=settings;Composition=composition;this.changed=changed;Focusable=true;ClipToBounds=true;
+        SnapsToDevicePixels=false;
+        LostMouseCapture+=(_,_)=>{if(Mode==DeskMode.Decorate)FinishGesture();};
+    }
+    public void Configure(DeskMode mode,DeskTool tool,OrnamentColor col){
+        if(mode!=Mode||tool!=Tool)FinishGesture();
+        Mode=mode;Tool=tool;Color=col;Cursor=mode==DeskMode.Atmosphere?Cursors.Arrow:Cursors.Cross;
+        InvalidateVisual();
+    }
+    public void ClearEffects(){effects.Clear();InvalidateVisual();}
+    public bool Advance(double dt){
+        if(!Settings.DecorationsVisible)return false;
+        dt=Math.Clamp(dt,0,.1);time+=Settings.ReducedMotion?0:dt;
+        bool animate=effects.Count>0;
+        if(!Settings.ReducedMotion&&Settings.Snowfall&&ActualWidth>10&&ActualHeight>10){
+            int count=(int)Math.Clamp(24+Settings.SnowfallDensity*150*ActualWidth/1440,24,280);
+            while(flakes.Count<count)flakes.Add(new(random.NextDouble(),random.NextDouble(),.035+random.NextDouble()*.09,.6+random.NextDouble()*2.2,random.NextDouble()*.02-.01));
+            if(flakes.Count>count)flakes.RemoveRange(count,flakes.Count-count);
+            for(int i=0;i<flakes.Count;i++){var f=flakes[i];flakes[i]=f with{X=(f.X+f.Drift*dt+1)%1,Y=(f.Y+f.Speed*dt)%1};}
+            animate=true;
+        }else if(flakes.Count>0){flakes.Clear();animate=true;}
+        for(int i=effects.Count-1;i>=0;i--){var e=effects[i];if(e.Age+dt>(e.Gift?2.3:4.6))effects.RemoveAt(i);else effects[i]=e with{Age=e.Age+dt};}
+        if(!Settings.ReducedMotion&&(Settings.Lights==LightMode.Twinkle||Settings.WanderingReindeer&&!Settings.ReindeerAboveWindows))animate=true;
+        if(animate)InvalidateVisual();
+        return animate;
+    }
+    (double Left,double Base,double Scale) LayoutTree(){
+        double w=ActualWidth,h=ActualHeight;
+        double scale=Math.Max(.01,Math.Min(Math.Max(.01,Math.Min((w-16)/300,(h-32)/400)),Math.Min(1,Math.Min(h*.68/400,w*.7/300))*Composition.Scale));
+        double tw=300*scale,th=400*scale;
+        double x=Math.Clamp(Composition.Tree.X*w,tw/2,Math.Max(tw/2,w-tw/2));
+        double y=Math.Clamp(Composition.Tree.Y*h,16,Math.Max(16,h-th-16));
+        return(x-tw/2,h-y,scale);
+    }
+    DeskPoint Normalized(Point p)=>new DeskPoint(p.X/Math.Max(1,ActualWidth),1-p.Y/Math.Max(1,ActualHeight)).Bounded;
+    DeskPoint TreePoint(Point p){var (x,y,s)=LayoutTree();return new((p.X-x)/(300*s),(y-p.Y)/(400*s));}
+    Point ScenePoint(DeskPoint p)=>new(p.X*ActualWidth,(1-p.Y)*ActualHeight);
+    void Save(){Composition.Sanitize();changed();InvalidateVisual();}
+    protected override void OnRender(DrawingContext dc){
+        base.OnRender(dc);
+        double w=ActualWidth,h=ActualHeight;if(w<=0||h<=0)return;
+        if(Mode!=DeskMode.Atmosphere)dc.DrawRectangle(Art.Ink(0,0,0,1d/255),null,new Rect(0,0,w,h));
+        if(!Settings.DecorationsVisible)return;
+        if(Settings.WinterBackdrop)Art.Backdrop(dc,w,h);
+        foreach(var f in flakes)Art.Circle(dc,f.X*w,f.Y*h,f.Radius,Art.Ink(.94,.99,1,.75));
+        var (x,b,s)=LayoutTree();dc.PushTransform(new TranslateTransform(x,b));dc.PushTransform(new ScaleTransform(s,-s));
+        Art.Tree(dc);
+        foreach(var g in Composition.Garlands)Art.Garland(dc,g,Settings.Lights,time,Settings.ReducedMotion);
+        if(stroke.Count>1)Art.Garland(dc,new Garland(stroke,Color,Tool==DeskTool.Tinsel),Settings.Lights,time,Settings.ReducedMotion);
+        foreach(var o in Composition.Ornaments)Art.Ornament(dc,o);
+        if(Settings.Presents)for(int i=0;i<GiftPositions.Length;i++){var p=Art.TreeLocal(GiftPositions[i]);Art.Gift(dc,p.X,p.Y,new[]{OrnamentColor.Ruby,OrnamentColor.Ice,OrnamentColor.Green}[i]);}
+        dc.Pop();dc.Pop();
+        foreach(var figure in Composition.Snowmen){
+            var p=ScenePoint(figure.Point);double fs=Math.Min(1,h/680),half=45*fs,full=180*fs;
+            dc.PushTransform(new TranslateTransform(Math.Clamp(p.X,half,Math.Max(half,w-half)),Math.Clamp(p.Y,full,Math.Max(full,h-10))));dc.PushTransform(new ScaleTransform(fs,-fs));Art.Snowman(dc,figure.Stage);dc.Pop();dc.Pop();
+        }
+        if(Settings.WanderingReindeer&&!Settings.ReindeerAboveWindows)DrawDeer(dc,w,h);
+        foreach(var effect in effects)RenderEffect(dc,effect);
+        if(Mode!=DeskMode.Atmosphere){
+            var label=Mode+"  /  "+Tool+"   |   Esc to finish";var ft=new FormattedText(label,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),13,Brushes.White,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            dc.DrawRoundedRectangle(Art.Ink(.04,.12,.19,.88),null,new Rect(16,16,ft.Width+28,32),12,12);
+            dc.DrawText(ft,new Point(30,23));
+        }
+    }
+    void DrawDeer(DrawingContext dc,double w,double h){
+        double ds=Math.Clamp(h/900,.4,.85),margin=80*ds,distance=Math.Max(0,w-2*margin),travel=distance/42;
+        double period=Math.Max(2,2*travel+3),phase=time%period;bool facingRight=phase<travel+1.5;
+        double fraction=travel<.01?0:facingRight?Math.Clamp(phase/travel,0,1):1-Math.Clamp((phase-travel-1.5)/travel,0,1);
+        double dx=Settings.ReducedMotion?w-margin:margin+distance*fraction;
+        dc.PushTransform(new TranslateTransform(dx,h-12));dc.PushTransform(new ScaleTransform(Settings.ReducedMotion||facingRight?ds:-ds,-ds));Art.Reindeer(dc,Settings.ReducedMotion?0:time*8);dc.Pop();dc.Pop();
+    }
+}

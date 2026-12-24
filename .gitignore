@@ -1,0 +1,9 @@
+bin/
+obj/
+out/
+.dotnet/
+dotnet-install.ps1
+*.user
+*.zip
+.vs/
+.dotnet10/

@@ -1,0 +1,22 @@
+# Verification — Windows 0.1.0
+
+## Automated
+
+- [x] .NET 10 SDK 10.0.405, Windows 11 (build 26200), x64: C# build succeeded.
+- [x] Model tests: branch boundaries and segment fitting; star uniqueness; random ornaments; snowman stages; clamping; independent monitor content; hardware identity vs runtime ID; reconnect and fallback; duplicate identifiers; atomic settings roundtrip; corrupt JSON preserved.
+- [x] Offscreen WPF rendering produced visible pixels at 1280×720, 640×960 and 2560×1440. Preview visual inspected. No real desktop windows opened.
+- [x] Self-contained win-x64 publish completed; output directory includes runtime.
+- [ ] Windows ARM64 and Windows 10 native machine builds / UI.
+
+## Physical acceptance (before a binary release)
+
+- [ ] Open the local EXE; panel and tray are visible. Close the panel, reopen from tray. Re-running stays single-instance.
+- [ ] Atmosphere: click, select and drag real desktop icons, open programs, use taskbar/docks; scene remains behind normal windows. Test Win+D, shell restart and virtual desktops.
+- [ ] Decorate: choose screen/tool, Start; panel hides and first click edits. Branch boundary: outside clicks do not place ornaments; moving tree requires grabbing a branch; star snaps once; stroke never crosses a gap. Change color, scale, presents, surprise/undo, erase, undress/reset.
+- [ ] Play: click snowballs, three clicks near a location build a snowman, gift stars, clear effects.
+- [ ] Escape, Alt+Tab, tray, switching apps/monitor, decoration-off and quit restore ordinary mouse input.
+- [ ] Above-window deer and greeting preview do not steal focus or block typing/clicks. Greeting lasts ~3.5s, random 4–9 min cadence.
+- [ ] Reduced motion stops falling snow, twinkle and deer walking; normal deer remains still. Temporary backdrop is removed when toggle off or quit.
+- [ ] Monitor tests: single + dual displays, mixed DPI, portrait/landscape, left-of-primary (negative origin), main/all switching, different composition on each, display removal during editing, replug preserving decoration, change primary and taskbar.
+- [ ] Run long idle, suspend/restart, multiple sessions, performance in Task Manager; use Win10 and Win11 separately.
+- [ ] Build/install/update/uninstall actual installed copy using provided scripts. Verify no admin, unrelated process and personal data untouched. Startup off by default; enabling is opt-in and works.

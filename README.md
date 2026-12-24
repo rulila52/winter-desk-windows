@@ -1,0 +1,42 @@
+# Winter Desk for Windows
+
+A tiny native Windows desktop winter playground, ported from the macOS Winter Desk to C# / WPF. Decorate a Christmas tree, let snow fall, toss snowballs and open presents without changing the wallpaper or the real desktop files.
+
+## Local trial (no installation)
+
+The first version is a source preview, not a released installer. Windows builds target .NET 10 LTS and are self-contained; a built executable does not need a separate .NET runtime.
+
+1. Open a terminal in the project directory.
+2. Install a **local** SDK if you do not already have .NET 10 SDK: `powershell -ExecutionPolicy Bypass -File .\setup-sdk.ps1`. No system SDK is modified.
+3. Build only: `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
+4. Launch `out\win-x64\WinterDesk.exe` or `powershell -ExecutionPolicy Bypass -File .\run.ps1`. Keep the entire output directory; the EXE is not a single-file bundle.
+5. Quit from the snowflake tray icon or the panel.
+
+Windows 11 x64 is the local build platform. The API target also accommodates Windows 10 and ARM64 (`-Runtime win-arm64`), but actual Windows 10 and ARM64 UI acceptance is still pending. Microsoft supports specific Windows versions/editions according to its [.NET platform policy](https://dotnet.microsoft.com/en-us/platform/support/policy) and [Windows installation requirements](https://learn.microsoft.com/en-us/dotnet/core/install/windows).
+
+## Modes
+
+- **Atmosphere** is click-through. Select the main or all displays; each remembers its own composition. Snow, density, light mode (off/steady/twinkle), temporary winter backdrop, optional deer on the desktop or above ordinary windows, random Christmas greeting every 4–9 minutes, preview and Reduce motion.
+- **Decorate**: select a display, tool and color, then Start on desktop. For best results, expose the desktop before starting. During this explicit interaction only the selected monitor's scene accepts input. Ornaments and strokes stay inside the actual branches; stars snap to the top. Move tree, erase, resize, presents, Surprise me, Undress, Reset and Undo.
+- **Play**: throw snowballs, build snowmen by clicking close to the same point three times, or click presents to release stars. Clear transient effects without removing the snowmen.
+- **Finish**: Escape, switching to another app, display reconfiguration, closing the active mode via tray, or turning decorations off restores click-through. Active interaction is never saved.
+
+Tray left click opens the panel; right click offers Open, Finish, Toggle and Quit. Closing the panel keeps only the passive scene; opt-in Start with Windows is quiet and user-specific.
+
+## Native window behavior and limits
+
+A WPF per-monitor-DPI scene exists for each enabled display, placed in the monitor working area using native pixel coordinates. Passive desktop layers use native bottom z-order, tool-window, click-through and no-activation flags; they never mutate Explorer, change its internals, capture input globally or install hooks. A separate small optional topmost window is used for the deer, and a temporary topmost window for greetings. Both are click-through and nonactivating. The backdrop is a translucent optional illustration, not a system wallpaper replacement.
+
+Windows Explorer shell z-order, mouse passthrough to desktop icons, virtual-desktop behavior, fullscreen windows, mixed-DPI physical screens, projector reconnect and Windows 10 still need real use verification. No unsupported Explorer WorkerW message or desktop shell injection is used. Physical interaction must be verified before an installer release.
+
+Settings are stored under `%LOCALAPPDATA%\WinterDesk\settings.json`, with atomic replacement, previous-file backup, corrupt JSON preservation and per-display hardware-interface IDs (fallback to runtime IDs only when hardware identifiers are unavailable/ambiguous). Monitor disconnect never deletes its saved composition. The preference falls back to the main display while the desired screen is missing.
+
+## Install / update / remove
+
+- `powershell -ExecutionPolicy Bypass -File .\install.ps1` copies an already built self-contained app into your user Programs folder with a Start menu shortcut; use `-Launch` to launch it immediately.
+- `powershell -ExecutionPolicy Bypass -File .\update.ps1` fast-forwards the Git checkout if there are no tracked edits, rebuilds and installs.
+- `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1` removes only the marked installation, own Start menu entry and matching autorun; personal compositions remain.
+
+## Development
+
+`powershell -ExecutionPolicy Bypass -File .\test.ps1` runs pure model tests, creates a self-contained executable and performs an offscreen render in landscape, portrait and high resolution without creating desktop windows. The preview PNG appears at `out\preview.png`. See TESTING.md for manual acceptance. No binary release is published until the physical check passes.
