@@ -18,12 +18,24 @@ internal sealed partial class Controller
         foreach(var key in layers.Keys.Where(k=>!keep.Contains(k)).ToArray()){layers[key].Close();layers.Remove(key);}
         foreach(var m in enabled){
             var key=m.Identity.Key;
-            if(layers.TryGetValue(key,out var existing)){existing.ChangeMonitor(m);continue;}
-            var scene=new OverlayWindow(m,Settings,Settings.ForDisplay(key),Persist,Stop);
+                        if(layers.TryGetValue(key,out var existing)){
+                if(existing is GpuOverlayWindow&&existing.Monitor.Work.Size!=m.Work.Size){existing.Close();layers.Remove(key);}
+                else{existing.ChangeMonitor(m);continue;}
+            }
+            IOverlayHost scene=useGpu?new GpuOverlayWindow(m,Settings,Settings.ForDisplay(key),Persist,Stop,error=>GpuFailed(key,error)):new OverlayWindow(m,Settings,Settings.ForDisplay(key),Persist,Stop);
             layers[key]=scene;
         }
         selected=DisplayRouting.Select(enabled.Select(x=>x.Identity).ToArray(),Settings.PreferredDisplay);
         Apply();panel?.Refresh();
+    }
+    void GpuFailed(string key,string error){
+        if(disposed||!layers.TryGetValue(key,out var current)||current is not GpuOverlayWindow)return;
+        // Never leave an invisible input-capturing window after renderer/device failure.
+        Stop(false);var monitor=current.Monitor;current.Close();
+        layers[key]=new OverlayWindow(monitor,Settings,Settings.ForDisplay(key),Persist,Stop);
+        if(Settings.DecorationsVisible)layers[key].ShowPassive();
+        panel?.ShowNotice("GPU preview failed on "+monitor.Identity.Candidate.Label+". Using the stable renderer on that display.");
+        try{System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"winter-desk-gpu-error.txt"),error+Environment.NewLine);}catch{}
     }
     void ReconcileDeer(){
         var desired=Settings.DecorationsVisible&&Settings.WanderingReindeer&&Settings.ReindeerAboveWindows?EnabledMonitors:Array.Empty<Native.Monitor>();

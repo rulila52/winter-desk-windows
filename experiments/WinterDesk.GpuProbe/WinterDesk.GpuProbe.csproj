@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/WinterDesk.Core/WinterDesk.Core.csproj" />
     <Compile Include="../../src/WinterDesk/Art.cs" Link="OriginalArt.cs" />
+    <Compile Include="../../src/WinterDesk/Gpu/OriginalSceneAssets.cs" Link="OriginalSceneAssets.cs" />
+    <Compile Include="../../src/WinterDesk/Gpu/RetainedSnow.cs" Link="RetainedSnow.cs" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
     <PackageReference Include="Vortice.Direct2D1" Version="3.9.0" />
     <PackageReference Include="Vortice.DirectComposition" Version="3.9.0" />

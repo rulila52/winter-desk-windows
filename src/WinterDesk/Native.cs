@@ -45,21 +45,24 @@ internal static class Native
         style=passive?style|Transparent|NoActivate|ToolWindow:(style&~(Transparent|NoActivate))|ToolWindow;
         if(IntPtr.Size==8)SetLong64(h,ExStyle,new IntPtr(style));else SetLong32(h,ExStyle,(int)style);
     }
-    public static void SetPassive(Window w,bool above){
-        var h=Handle(w);if(h==IntPtr.Zero)return;Style(h,true);
+        public static void SetPassive(Window w,bool above)=>SetPassive(Handle(w),above);
+    public static void SetPassive(IntPtr h,bool above){
+        if(h==IntPtr.Zero)return;Style(h,true);
         SetWindowPos(h,above?Topmost:Bottom,0,0,0,0,PositionFlags|0x20);
     }
-    public static void SetInteractive(Window w){
-        var h=Handle(w);if(h==IntPtr.Zero)return;Style(h,false);
+        public static void SetInteractive(Window w)=>SetInteractive(Handle(w));
+    public static void SetInteractive(IntPtr h){
+        if(h==IntPtr.Zero)return;Style(h,false);
         SetWindowPos(h,NotTopmost,0,0,0,0,PositionFlags|0x20);
         SetWindowPos(h,Top,0,0,0,0,1|2|0x200);
     }
-    public static void Place(Window w,Drawing.Rectangle r,bool above=false){
-        var h=Handle(w);if(h==IntPtr.Zero)return;
+        public static void Place(Window w,Drawing.Rectangle r,bool above=false)=>Place(Handle(w),r,above);
+    public static void Place(IntPtr h,Drawing.Rectangle r,bool above=false){
+        if(h==IntPtr.Zero)return;
         SetWindowPos(h,above?Topmost:Bottom,r.X,r.Y,Math.Max(1,r.Width),Math.Max(1,r.Height),PassiveFlags);
     }
     public static void MoveFloating(Window w,Drawing.Rectangle r){var h=Handle(w);if(h!=IntPtr.Zero)SetWindowPos(h,IntPtr.Zero,r.X,r.Y,Math.Max(1,r.Width),Math.Max(1,r.Height),PassiveFlags|0x4);}
-    public static void BottomIfPassive(Window w){var h=Handle(w);if(h!=IntPtr.Zero)SetWindowPos(h,Bottom,0,0,0,0,PositionFlags);}
+    public static void BottomIfPassive(Window w)=>BottomIfPassive(Handle(w));public static void BottomIfPassive(IntPtr h){if(h!=IntPtr.Zero)SetWindowPos(h,Bottom,0,0,0,0,PositionFlags);}
     internal sealed record Monitor(DisplayIdentity Identity,Drawing.Rectangle Bounds,Drawing.Rectangle Work);
     public static IReadOnlyList<Monitor> Screens(){
         var screens=Forms.Screen.AllScreens;

@@ -11,6 +11,12 @@ public readonly record struct SceneLayout(double Width,double Height,double Left
         double y=Math.Clamp(tree.Y*h,16,Math.Max(16,h-th-16));
         return new(w,h,x-tw/2,h-y,scale);
     }
+    // Native hosts use physical pixels; calculate the same DIP layout and map back.
+    public static SceneLayout CalculateScaled(double width,double height,double dpiScale,DeskPoint tree,double treeScale){
+        double dpi=Math.Clamp(double.IsFinite(dpiScale)?dpiScale:1,.5,4);
+        var logical=Calculate(width/dpi,height/dpi,tree,treeScale);
+        return new(width,height,logical.Left*dpi,logical.Baseline*dpi,logical.Scale*dpi);
+    }
     public DeskPoint Normalized(double x,double y)=>new DeskPoint(x/Math.Max(1,Width),1-y/Math.Max(1,Height)).Bounded;
     public DeskPoint TreePoint(double x,double y)=>new((x-Left)/(300*Scale),(Baseline-y)/(400*Scale));
     public DeskPoint PixelPoint(DeskPoint p)=>new(p.X*Width,(1-p.Y)*Height);

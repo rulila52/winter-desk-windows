@@ -9,7 +9,7 @@
     <!-- WPF uses the explicit PerMonitorV2 application manifest. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.2</Version>
+    <Version>0.3.0-beta.1</Version>
     <AssemblyName>WinterDesk</AssemblyName>
     <RootNamespace>WinterDesk</RootNamespace>
     <ApplicationIcon>WinterDesk.ico</ApplicationIcon>
@@ -17,5 +17,8 @@
   <ItemGroup>
     <ProjectReference Include="../WinterDesk.Core/WinterDesk.Core.csproj" />
     <Resource Include="WinterDesk.ico" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.Direct2D1" Version="3.9.0" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.9.0" />
   </ItemGroup>
 </Project>

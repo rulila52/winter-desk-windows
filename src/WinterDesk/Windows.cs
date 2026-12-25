@@ -8,12 +8,13 @@ using Drawing=System.Drawing;
 using WinterDesk.Core;
 
 namespace WinterDesk;
-internal sealed class OverlayWindow : Window
+internal sealed class OverlayWindow : Window,IOverlayHost
 {
     readonly Action<bool> end;
     bool interacting;
     public Native.Monitor Monitor {get;private set;}
     public SceneView Scene {get;}
+    ISceneSurface IOverlayHost.Scene=>Scene;
     public OverlayWindow(Native.Monitor monitor,WinterSettings settings,DeskComposition c,Action changed,Action<bool> end){
         Monitor=monitor;this.end=end;
         WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;

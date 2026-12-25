@@ -7,7 +7,7 @@ using System.Windows.Media;
 using WinterDesk.Core;
 
 namespace WinterDesk;
-internal sealed partial class SceneView : FrameworkElement
+internal sealed partial class SceneView : FrameworkElement,ISceneSurface
 {
     readonly Random random=new();
     readonly List<Flake> flakes=[];

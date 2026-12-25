@@ -58,3 +58,25 @@ A bounded latest-state mailbox transfers scene copies, not mutable UI-owned stat
     .\out\gpu-interaction-preview\WinterDesk.GpuProbe.exe --preview --winter-scene
 
 Full Core interaction/layout/model tests and original WPF fallback publish/offscreen smoke/panel tests PASS. Hardware hidden two-display edit scenario PASS after a transient no-log startup failure: NVIDIA GeForce RTX 5060 Laptop GPU level 11_1, 555 accepted submissions each, mean 16.70ms and p95 17.11/17.09ms; draw+submit p95 0.58/0.57ms; posted UI queue p95 0.76ms. Editable display got 1 static request/adoption and 70 uploaded textures, untouched display got 0/0 and 68 uploads; both retained snow density/pause/resume and real GPU tree/alpha readback passed. No physical display FPS claim. GPU uploads, actual cross-process passive hit-testing, topology/DPI/device loss and full desktop/tray/settings persistence still need production integration/acceptance.
+
+## Actual desktop host integration (experimental, full preview not accepted)
+
+The user physically confirmed the small native GPU preview was very smooth. The native backend has therefore been integrated behind the opt-in flag in the existing application/controller rather than replacing the released renderer. The GPU path is per-monitor native no-redirection HWND, real stable tray and settings controls, shared input model and DPI transform, hardware adapter chosen by target monitor, independent waitable DXGI worker; original WPF backend remains available and is used automatically on an individual display if the GPU worker fails. Above-window deer and static greeting still use the small established floating windows; they have not been ported to compositor-native animation yet.
+
+The integrated source compiled cleanly with .NET SDK 10.0.405. A new hidden GPU host test and DPI roundtrip tests were added and compiled; running them and self-contained publish are pending because the local Windows executor repeatedly terminated dotnet/csc.exe with 0xC0000005 before tests could run. A single isolated rebuild without build servers, single-node, UseSharedCompilation=false failed in csc.exe too. Do not mark the full host physically tested or release it. Earlier interactive GPU preview and stable fallback tests passed.
+
+When host is healthy:
+
+    dotnet run --project tests/WinterDesk.Tests/WinterDesk.Tests.csproj -c Release
+    dotnet publish src/WinterDesk/WinterDesk.csproj -c Release -r win-x64 --self-contained true -o out/gpu-full-preview
+    .\out\gpu-full-preview\WinterDesk.exe --gpu-host-smoke-test
+    .\out\gpu-full-preview\WinterDesk.exe --smoke-test
+    .\out\gpu-full-preview\WinterDesk.exe --panel-smoke-test
+
+The hidden GPU host smoke creates real hidden HWNDs and tests hardware initialization, one-scene update independent of another, effects, reduced motion, hide/close/cancel. It does not show real desktop layers or prove external mouse pass-through. If all pass, quit any running stable instance from the tray, then opt in explicitly:
+
+    .\out\gpu-full-preview\WinterDesk.exe --gpu-renderer
+
+Alternatively, the locally compiled framework-dependent DLL can run with a .NET 10 SDK/runtime including Microsoft.WindowsDesktop.App. Test --gpu-host-smoke-test first and inspect "%TEMP%\winter-desk-gpu-host-smoke.txt"; only continue on PASS. GPU preview uses a separate gpu-preview-settings.json copied from stable settings if present; never overwrites stable settings.json and disables modification of startup registration. Use Quit in the existing tray/menu, or launch without --gpu-renderer to return to WPF (only after quitting). If GPU initialization fails, inspect "%TEMP%\winter-desk-gpu-error.txt".
+
+Before considering a full release, user must verify physical fullscreen animation and external desktop icon/window click-through, secondary/negative-origin/mixed-DPI displays, scope/main/all changes, window reopening from pointer screen, selected-screen-only edit/play, Escape, Alt+Tab, focus loss, settings hide/quit/tray, backdrop/presents/all tools and saves, existing above deer/greeting click-through, Win+D, device loss/reconnect. If passive native hit-testing fails, disable/quit via the tray immediately; no fullscreen preview should become the default before correct click-through is demonstrated. No unsupported Explorer injection or global input hook.

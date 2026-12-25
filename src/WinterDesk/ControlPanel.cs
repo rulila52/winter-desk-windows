@@ -20,7 +20,7 @@ internal sealed partial class ControlPanel : Window
     OrnamentColor color=OrnamentColor.Ruby;
     static readonly Brush Navy=Art.Ink(.045,.15,.23),Teal=Art.Ink(.10,.43,.45),Ink=Art.Ink(.11,.19,.25),Muted=Art.Ink(.35,.42,.45);
     public ControlPanel(Controller controller){
-        c=controller;Title="Winter Desk";Width=460;Height=690;MinWidth=380;MinHeight=450;
+        c=controller;Title=c.IsGpuPreview?"Winter Desk - GPU preview":"Winter Desk";Width=460;Height=690;MinWidth=380;MinHeight=450;
         WindowStartupLocation=WindowStartupLocation.Manual;Background=Art.Ink(.96,.98,.98);
         FontFamily=new FontFamily("Segoe UI");FontSize=14;ShowInTaskbar=true;ResizeMode=ResizeMode.CanResize;
         Closing+=(_,e)=>{if(!c.IsShuttingDown){e.Cancel=true;Hide();}};
@@ -92,6 +92,7 @@ internal sealed partial class ControlPanel : Window
         head.Children.Add(new TextBlock{Text="Make your desktop merry",Foreground=Brushes.White,FontSize=24,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,5,0,4)});
         var version=typeof(ControlPanel).Assembly.GetName().Version?.ToString(3)??"";
         head.Children.Add(Text("Windows  ·  "+version,12,Art.Ink(.75,.87,.91)));
+        if(c.IsGpuPreview)head.Children.Add(Text("GPU preview - separate settings, stable fallback",12,Art.Ink(.75,.87,.91)));
         var header=new Border{Background=Navy,Child=head};DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
         var common=new StackPanel{Margin=new Thickness(16,12,16,6)};
         common.Children.Add(Check("Show decorations",()=>c.Settings.DecorationsVisible,v=>{c.Settings.DecorationsVisible=v;c.Apply();}));
@@ -103,9 +104,9 @@ internal sealed partial class ControlPanel : Window
         var quit=Button("Quit",c.Quit);quit.Margin=new Thickness(0,4,0,4);DockPanel.SetDock(quit,Dock.Right);actions.Children.Add(quit);
         var hide=Button("Hide to tray",Hide);DockPanel.SetDock(hide,Dock.Right);actions.Children.Add(hide);
         bottom.Children.Add(Check("Start with Windows",()=>startupEnabled,v=>{
-            if(AutoStart.Set(v)){startupEnabled=v;noticeOverride=null;}else ShowNotice("Could not update startup settings.");
+            if(c.IsGpuPreview)return;if(AutoStart.Set(v)){startupEnabled=v;noticeOverride=null;}else ShowNotice("Could not update startup settings.");
             Refresh();
-        }));
+        },()=>!c.IsGpuPreview));
         bottom.Children.Add(actions);
         DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
         var tabs=new TabControl{Margin=new Thickness(12,0,12,0),BorderBrush=Art.Ink(.84,.9,.91),Background=Brushes.White};

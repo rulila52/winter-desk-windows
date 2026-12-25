@@ -14,10 +14,10 @@ using WinterDesk.Core;
 using DPixelFormat=Vortice.DCommon.PixelFormat;
 using DAlpha=Vortice.DCommon.AlphaMode;
 
-namespace WinterDesk.GpuProbe;
+namespace WinterDesk.Gpu;
 
-internal sealed record BakedScene(byte[] Tree,byte[] Decor,SceneLayout Layout,(float X,float Y,OrnamentColor Color,int Index)[] Bulbs);
-internal sealed record SceneRequest(DeskComposition Composition,bool Presents,bool Backdrop);
+internal sealed record BakedScene(byte[] Tree,byte[] Decor,SceneLayout Layout,(float X,float Y,OrnamentColor Color,int Index)[] Bulbs,double DpiScale);
+internal sealed record SceneRequest(DeskComposition Composition,bool Presents,bool Backdrop,double DpiScale=1,DeskMode Mode=DeskMode.Atmosphere,DeskTool Tool=DeskTool.Ornament);
 
 // WPF is used as an offscreen asset rasterizer for existing artwork only. It never owns
 // a desktop window or submits animation frames. Static edits are baked on a separate STA
@@ -31,6 +31,7 @@ internal sealed class OriginalSceneAssets : IDisposable
     readonly ID2D1SolidColorBrush color;
     (float X,float Y,OrnamentColor Color,int Index)[] bulbs=[];
     SceneLayout layout;
+    double dpiScale=1;
     readonly int width,height;
     public int AssetUploads{get;private set;}
     public static DeskComposition Sample(){
@@ -55,7 +56,7 @@ internal sealed class OriginalSceneAssets : IDisposable
     public static BakedScene BakeScene(int width,int height,SceneRequest request)
     {
         var c=request.Composition;
-        var layout=SceneLayout.Calculate(width,height,c.Tree,c.Scale);
+        var layout=SceneLayout.CalculateScaled(width,height,request.DpiScale,c.Tree,c.Scale);
         void PushTree(DrawingContext d)=>d.PushTransform(new MatrixTransform(layout.Scale,0,0,-layout.Scale,layout.Left,layout.Baseline));
         byte[] treePixels=BakePixels(width,height,d=>{
             if(request.Backdrop)Art.Backdrop(d,width,height);
@@ -72,8 +73,15 @@ internal sealed class OriginalSceneAssets : IDisposable
             }
             d.Pop();
             foreach(var figure in c.Snowmen){
-                var p=layout.PixelPoint(figure.Point);double fs=Math.Min(1,height/680d),half=45*fs,full=180*fs;
+                var p=layout.PixelPoint(figure.Point);double fs=Math.Min(request.DpiScale,height/680d),half=45*fs,full=180*fs;
                 d.PushTransform(new MatrixTransform(fs,0,0,-fs,Math.Clamp(p.X,half,Math.Max(half,width-half)),Math.Clamp(p.Y,full,Math.Max(full,height-10))));Art.Snowman(d,figure.Stage);d.Pop();
+            }
+            if(request.Mode!=DeskMode.Atmosphere){
+                double dpi=request.DpiScale;d.PushTransform(new ScaleTransform(dpi,dpi));
+                var label=request.Mode+"  /  "+request.Tool+"   |   Esc to finish";
+                var ft=new FormattedText(label,System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),13,Brushes.White,1);
+                d.DrawRoundedRectangle(Art.Ink(.04,.12,.19,.88),null,new System.Windows.Rect(16,16,ft.Width+28,32),12,12);
+                d.DrawText(ft,new System.Windows.Point(30,23));d.Pop();
             }
         });
         var list=new List<(float,float,OrnamentColor,int)>();
@@ -88,7 +96,7 @@ internal sealed class OriginalSceneAssets : IDisposable
                 run+=len;
             }
         }
-        return new BakedScene(treePixels,decorPixels,layout,list.ToArray());
+        return new BakedScene(treePixels,decorPixels,layout,list.ToArray(),request.DpiScale);
     }
     static byte[] BakePixels(int w,int h,Action<DrawingContext> render)
     {
@@ -116,7 +124,7 @@ internal sealed class OriginalSceneAssets : IDisposable
         ID2D1Bitmap1 d;
         try{d=Upload(width,height,scene.Decor);}catch{t.Dispose();throw;}
         tree?.Dispose();decor?.Dispose();tree=t;decor=d;
-        layout=scene.Layout;bulbs=scene.Bulbs;
+        layout=scene.Layout;bulbs=scene.Bulbs;dpiScale=scene.DpiScale;
     }
     void Fill(float x,float y,float radius,Color4 c){color.Color=c;dc.FillEllipse(new Vortice.Direct2D1.Ellipse(new Vector2(x,y),radius,radius),color);}
     void Bitmap(ID2D1Bitmap1 bitmap,float left,float top,float w,float h,float opacity=1){
@@ -135,7 +143,7 @@ internal sealed class OriginalSceneAssets : IDisposable
         }
         Bitmap(decor,0,0,width,height);
         if(!reindeer)return;
-        double ds=Math.Clamp(height/900d,.4,.85),margin=Math.Min(width/2d,80*ds),distance=Math.Max(0,width-2*margin),travel=distance/42;
+        double ds=Math.Clamp(height/dpiScale/900d,.4,.85)*dpiScale,margin=Math.Min(width/2d,80*ds),distance=Math.Max(0,width-2*margin),travel=distance/42;
         double period=Math.Max(2,2*travel+3),phase=time%period;bool facingRight=phase<travel+1.5;
         double fraction=travel<.01?0:facingRight?Math.Clamp(phase/travel,0,1):1-Math.Clamp((phase-travel-1.5)/travel,0,1);
         double dx=reduced?width-margin:margin+distance*fraction;
