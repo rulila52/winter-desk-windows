@@ -20,6 +20,12 @@ internal sealed partial class SceneView : FrameworkElement
     readonly Action changed;
     Size backdropSize;
     DrawingGroup? backdropDrawing;
+    readonly DrawingVisual snowLayer=new(),treeLayer=new(),garlandLayer=new(),decorLayer=new(),deerLayer=new(),effectLayer=new(),hudLayer=new();
+    readonly VisualCollection visualLayers;
+    double lastLightRedraw;
+    internal int StaticRedrawCount {get;private set;}
+    protected override int VisualChildrenCount=>visualLayers?.Count??0;
+    protected override Visual GetVisualChild(int index)=>visualLayers[index];
     static readonly OrnamentColor[] GiftColors=[OrnamentColor.Ruby,OrnamentColor.Ice,OrnamentColor.Green];
     public DeskComposition Composition {get;set;}
     public WinterSettings Settings {get;}
@@ -32,7 +38,7 @@ internal sealed partial class SceneView : FrameworkElement
     readonly record struct SceneEffect(Point Start,Point End,double Age,bool Gift);
     public SceneView(WinterSettings settings,DeskComposition composition,Action changed){
         Settings=settings;Composition=composition;this.changed=changed;Focusable=true;ClipToBounds=true;
-        SnapsToDevicePixels=false;
+        SnapsToDevicePixels=false; visualLayers=new VisualCollection(this){snowLayer,treeLayer,garlandLayer,decorLayer,deerLayer,effectLayer,hudLayer};
         LostMouseCapture+=(_,_)=>{if(Mode==DeskMode.Decorate)FinishGesture();};
     }
     public void Configure(DeskMode mode,DeskTool tool,OrnamentColor col,bool multicolor=false){
@@ -40,22 +46,26 @@ internal sealed partial class SceneView : FrameworkElement
         Mode=mode;Tool=tool;Color=col;Multicolor=tool==DeskTool.Lights&&multicolor;Cursor=mode==DeskMode.Atmosphere?Cursors.Arrow:Cursors.Cross;
         InvalidateVisual();
     }
-    public void ClearEffects(){effects.Clear();InvalidateVisual();}
+    public void ClearEffects(){effects.Clear();DrawEffectsLayer();}
     public bool Advance(double dt){
         if(!Settings.DecorationsVisible)return false;
-        dt=Math.Clamp(dt,0,.1);time+=Settings.ReducedMotion?0:dt;
-        bool animate=effects.Count>0;
+        dt=Math.Clamp(dt,0,.25);time+=Settings.ReducedMotion?0:dt;
+        bool effectsChanged=effects.Count>0,snowChanged=false;
         if(!Settings.ReducedMotion&&Settings.Snowfall&&ActualWidth>10&&ActualHeight>10){
             int count=(int)Math.Clamp(24+Settings.SnowfallDensity*150*ActualWidth/1440,24,280);
             while(flakes.Count<count)flakes.Add(new(random.NextDouble(),random.NextDouble(),.035+random.NextDouble()*.09,.6+random.NextDouble()*2.2,random.NextDouble()*.02-.01));
             if(flakes.Count>count)flakes.RemoveRange(count,flakes.Count-count);
             for(int i=0;i<flakes.Count;i++){var f=flakes[i];flakes[i]=f with{X=(f.X+f.Drift*dt+1)%1,Y=(f.Y+f.Speed*dt)%1};}
-            animate=true;
-        }else if(flakes.Count>0){flakes.Clear();animate=true;}
+            snowChanged=true;
+        }else if(flakes.Count>0){flakes.Clear();snowChanged=true;}
         for(int i=effects.Count-1;i>=0;i--){var e=effects[i];if(e.Age+dt>(e.Gift?2.3:4.6))effects.RemoveAt(i);else effects[i]=e with{Age=e.Age+dt};}
-        if(!Settings.ReducedMotion&&(Settings.Lights==LightMode.Twinkle||Settings.WanderingReindeer&&!Settings.ReindeerAboveWindows))animate=true;
-        if(animate)InvalidateVisual();
-        return animate;
+        bool deerChanged=!Settings.ReducedMotion&&Settings.WanderingReindeer&&!Settings.ReindeerAboveWindows;
+        bool lightsChanged=!Settings.ReducedMotion&&Settings.Lights==LightMode.Twinkle&&Composition.Garlands.Any(g=>!g.Tinsel)&&time-lastLightRedraw>=.06;
+        if(snowChanged)DrawSnowLayer();
+        if(effectsChanged)DrawEffectsLayer();
+        if(deerChanged)DrawDeerLayer();
+        if(lightsChanged){DrawGarlandLayer();lastLightRedraw=time;}
+        return snowChanged||effectsChanged||deerChanged||lightsChanged;
     }
     (double Left,double Base,double Scale) LayoutTree(){
         double w=ActualWidth,h=ActualHeight;
@@ -69,34 +79,67 @@ internal sealed partial class SceneView : FrameworkElement
     DeskPoint TreePoint(Point p){var (x,y,s)=LayoutTree();return new((p.X-x)/(300*s),(y-p.Y)/(400*s));}
     Point ScenePoint(DeskPoint p)=>new(p.X*ActualWidth,(1-p.Y)*ActualHeight);
     void Save(){Composition.Sanitize();changed();InvalidateVisual();}
+    // The WPF parent draws only the background and transparent interaction surface.
+    // Child DrawingVisuals retain their content until that particular layer changes.
     protected override void OnRender(DrawingContext dc){
         base.OnRender(dc);
-        double w=ActualWidth,h=ActualHeight;if(w<=0||h<=0)return;
-        if(Mode!=DeskMode.Atmosphere)dc.DrawRectangle(Art.Ink(0,0,0,1d/255),null,new Rect(0,0,w,h));
-        if(!Settings.DecorationsVisible)return;
+        double w=ActualWidth,h=ActualHeight;
+        if(w<=0||h<=0||!Settings.DecorationsVisible){
+            foreach(DrawingVisual layer in visualLayers){using var clear=layer.RenderOpen();}
+            return;
+        }
+        if(Mode!=DeskMode.Atmosphere)dc.DrawRectangle(HitSurface,null,new Rect(0,0,w,h));
         if(Settings.WinterBackdrop){
             if(backdropDrawing==null||backdropSize!=new Size(w,h)){backdropSize=new Size(w,h);backdropDrawing=Art.FreezeDrawing(d=>Art.Backdrop(d,w,h));}
             dc.DrawDrawing(backdropDrawing);
         }
-        foreach(var f in flakes)Art.Snowflake(dc,f.X*w,f.Y*h,f.Radius);
-        var (x,b,s)=LayoutTree();dc.PushTransform(new TranslateTransform(x,b));dc.PushTransform(new ScaleTransform(s,-s));
-        Art.Tree(dc);
+        StaticRedrawCount++;
+        DrawSnowLayer();DrawTreeLayer();DrawGarlandLayer();DrawDecorLayer();DrawDeerLayer();DrawEffectsLayer();DrawHudLayer();
+        lastLightRedraw=time;
+    }
+    static readonly Brush HitSurface=Art.Ink(0,0,0,1d/255),HudSurface=Art.Ink(.04,.12,.19,.88);
+    void PushTree(DrawingContext dc){
+        var (x,b,s)=LayoutTree();dc.PushTransform(new MatrixTransform(s,0,0,-s,x,b));
+    }
+    void DrawSnowLayer(){
+        using var dc=snowLayer.RenderOpen();
+        foreach(var f in flakes)Art.Snowflake(dc,f.X*ActualWidth,f.Y*ActualHeight,f.Radius);
+    }
+    void DrawTreeLayer(){
+        using var dc=treeLayer.RenderOpen();PushTree(dc);Art.Tree(dc);dc.Pop();
+    }
+    void DrawGarlandLayer(){
+        using var dc=garlandLayer.RenderOpen();PushTree(dc);
         foreach(var g in Composition.Garlands)Art.Garland(dc,g,Settings.Lights,time,Settings.ReducedMotion);
         if(stroke.Count>1)Art.Garland(dc,new Garland(stroke,Color,Tool==DeskTool.Tinsel,Multicolor),Settings.Lights,time,Settings.ReducedMotion,liveStroke:true);
+        dc.Pop();
+    }
+    void DrawDecorLayer(){
+        using var dc=decorLayer.RenderOpen();
+        PushTree(dc);
         foreach(var o in Composition.Ornaments)Art.Ornament(dc,o);
         if(Settings.Presents)for(int i=0;i<GiftPositions.Length;i++){var p=Art.TreeLocal(GiftPositions[i]);Art.Gift(dc,p.X,p.Y,GiftColors[i]);}
-        dc.Pop();dc.Pop();
+        dc.Pop();
+        double w=ActualWidth,h=ActualHeight;
         foreach(var figure in Composition.Snowmen){
             var p=ScenePoint(figure.Point);double fs=Math.Min(1,h/680),half=45*fs,full=180*fs;
-            dc.PushTransform(new TranslateTransform(Math.Clamp(p.X,half,Math.Max(half,w-half)),Math.Clamp(p.Y,full,Math.Max(full,h-10))));dc.PushTransform(new ScaleTransform(fs,-fs));Art.Snowman(dc,figure.Stage);dc.Pop();dc.Pop();
+            dc.PushTransform(new MatrixTransform(fs,0,0,-fs,Math.Clamp(p.X,half,Math.Max(half,w-half)),Math.Clamp(p.Y,full,Math.Max(full,h-10))));Art.Snowman(dc,figure.Stage);dc.Pop();
         }
-        if(Settings.WanderingReindeer&&!Settings.ReindeerAboveWindows)DrawDeer(dc,w,h);
+    }
+    void DrawDeerLayer(){
+        using var dc=deerLayer.RenderOpen();
+        if(Settings.WanderingReindeer&&!Settings.ReindeerAboveWindows)DrawDeer(dc,ActualWidth,ActualHeight);
+    }
+    void DrawEffectsLayer(){
+        using var dc=effectLayer.RenderOpen();
         foreach(var effect in effects)RenderEffect(dc,effect);
-        if(Mode!=DeskMode.Atmosphere){
-            var label=Mode+"  /  "+Tool+"   |   Esc to finish";var ft=new FormattedText(label,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),13,Brushes.White,VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            dc.DrawRoundedRectangle(Art.Ink(.04,.12,.19,.88),null,new Rect(16,16,ft.Width+28,32),12,12);
-            dc.DrawText(ft,new Point(30,23));
-        }
+    }
+    void DrawHudLayer(){
+        using var dc=hudLayer.RenderOpen();
+        if(Mode==DeskMode.Atmosphere)return;
+        var label=Mode+"  /  "+Tool+"   |   Esc to finish";var ft=new FormattedText(label,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),13,Brushes.White,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        dc.DrawRoundedRectangle(HudSurface,null,new Rect(16,16,ft.Width+28,32),12,12);
+        dc.DrawText(ft,new Point(30,23));
     }
     void DrawDeer(DrawingContext dc,double w,double h){
         double ds=Math.Clamp(h/900,.4,.85),margin=Math.Min(w/2,80*ds),distance=Math.Max(0,w-2*margin),travel=distance/42;

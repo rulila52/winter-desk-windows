@@ -30,7 +30,8 @@ internal sealed partial class Controller : IDisposable
     ControlPanel? panel;
     FloatingWindow? greeting;
     double nextGreeting, greetingEnd,lastTick,lastTopology;
-    bool disposed;
+    bool disposed,topologyPending;
+    long topologyGeneration;
     public WinterSettings Settings {get;}
     public string? Error=>store.LastError;
     public string? Selected => selected;
@@ -58,7 +59,7 @@ internal sealed partial class Controller : IDisposable
         };
         tray.ContextMenuStrip=trayMenu;
         tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)TogglePanel();};
-        timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(33)};timer.Tick+=Tick;
+        timer=new DispatcherTimer(DispatcherPriority.Input){Interval=TimeSpan.FromMilliseconds(33)};timer.Tick+=Tick;
         SystemEvents.DisplaySettingsChanged+=DisplayChanged;SystemEvents.SessionSwitch+=SessionChanged;SystemEvents.PowerModeChanged+=PowerChanged;
     }
     public void Start(bool showPanel){Reconcile(true);tray.Visible=true;ScheduleGreeting();timer.Start();if(showPanel)ShowPanel();}

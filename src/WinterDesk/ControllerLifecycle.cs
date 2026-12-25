@@ -9,8 +9,8 @@ internal sealed partial class Controller
     void DisplayChanged(object? s,EventArgs e)=>app.Dispatcher.BeginInvoke(new Action(()=>Reconcile(false)));
     void SessionChanged(object? s,SessionSwitchEventArgs e)=>app.Dispatcher.BeginInvoke(new Action(()=>{Stop(false);CloseGreeting();}));
     void PowerChanged(object? s,PowerModeChangedEventArgs e)=>app.Dispatcher.BeginInvoke(new Action(()=>{Stop(false);CloseGreeting();Reconcile(false);}));
-    void Reconcile(bool force){
-        if(disposed)return;var current=Native.Screens();
+    void Reconcile(bool force,System.Collections.Generic.IReadOnlyList<Native.Monitor>? snapshot=null){
+        if(disposed)return;if(snapshot==null)topologyGeneration++;var current=snapshot??Native.Screens();
         bool changed=force||current.Count!=monitors.Count||!current.SequenceEqual(monitors);
         if(!changed)return;
         Stop(false);CloseGreeting();monitors=current;
@@ -31,11 +31,25 @@ internal sealed partial class Controller
         foreach(var key in deer.Keys.Where(k=>!keys.Contains(k)).ToArray()){deer[key].Close();deer.Remove(key);}
         foreach(var m in desired){if(deer.TryGetValue(m.Identity.Key,out var d))d.SetArea(m.Work);else deer[m.Identity.Key]=new AboveDeer(m.Work,Settings.ReducedMotion);}
     }
+    void QueueTopologyCheck(){
+        if(disposed||topologyPending)return;
+        topologyPending=true;long generation=topologyGeneration;
+        _=System.Threading.Tasks.Task.Run(Native.Screens).ContinueWith(t=>{
+            if(t.IsFaulted){_ = t.Exception;}
+            if(app.Dispatcher.HasShutdownStarted||app.Dispatcher.HasShutdownFinished)return;
+            app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{
+                topologyPending=false;
+                if(disposed||generation!=topologyGeneration||!t.IsCompletedSuccessfully)return;
+                Reconcile(false,t.Result);
+                foreach(var x in layers.Values)x.RefreshBottom();
+            }));
+        },System.Threading.Tasks.TaskScheduler.Default);
+    }
     void Tick(object? sender,EventArgs e){
         if(disposed)return;
-        double now=clock.Elapsed.TotalSeconds,dt=Math.Min(.1,Math.Max(0,now-lastTick));lastTick=now;
+        double now=clock.Elapsed.TotalSeconds,dt=Math.Min(.25,Math.Max(0,now-lastTick));lastTick=now;
         if(interaction!=null&&!interaction.OwnsForeground)Stop(false);
-        if(now-lastTopology>2){lastTopology=now;Reconcile(false);foreach(var x in layers.Values)x.RefreshBottom();}
+        if(now-lastTopology>5){lastTopology=now;QueueTopologyCheck();}
         if(Settings.DecorationsVisible){foreach(var x in layers.Values)x.Scene.Advance(dt);foreach(var d in deer.Values)d.Tick(dt,Settings.ReducedMotion);}
         if(greeting!=null&&now>=greetingEnd)CloseGreeting();
         if(nextGreeting>0&&now>=nextGreeting&&Settings.DecorationsVisible&&Settings.FestiveGreeting){PreviewGreeting();ScheduleGreeting();}

@@ -29,7 +29,7 @@ internal sealed partial class SceneView
             dc.Pop();
         }
     }
-    internal void AddEffect(Point p,bool gift){if(effects.Count>=28)effects.RemoveAt(0);effects.Add(new(new Point(p.X,ActualHeight-12),p,0,gift));InvalidateVisual();}
+    internal void AddEffect(Point p,bool gift){if(effects.Count>=28)effects.RemoveAt(0);effects.Add(new(new Point(p.X,ActualHeight-12),p,0,gift));DrawEffectsLayer();}
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e){
         base.OnMouseLeftButtonDown(e);if(Mode==DeskMode.Atmosphere)return;e.Handled=true;Focus();var p=e.GetPosition(this);
         if(Mode==DeskMode.Play){

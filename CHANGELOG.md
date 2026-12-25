@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 - 25.12.2026 (Windows source preview)
+
+- Split static and animated visuals into retained layers; move periodic monitor discovery off the animation dispatcher and improve frame timing without reducing particle counts.
+
 ## 0.2.0 - 25.12.2026 (Windows source preview)
 
 - Added multicolor garlands and softer, more visible phased twinkling shared with the macOS design; preserved existing saved colors, tinsel and reduced motion.

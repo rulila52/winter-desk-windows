@@ -33,3 +33,8 @@
 - [x] Full test.ps1 passed: model tests, x64 publish to out/win-x64-0.2.0, offscreen scene/greeting/deer, multicolor pixel checks and steady/off/reduced/twinkle phases, stable settings panel.
 - [x] Old monochrome garland JSON remains compatible; deterministic palette, pulse and new optional flag roundtrip.
 - [ ] Physical acceptance: choose Multicolor from Decorate > Lights; paint and reopen; compare Steady, Off, Twinkle and Reduce motion; test the same scenes on macOS, multi-display, Win+D behavior and brightness.
+## 0.2.1 regression verification
+
+- [x] Full test.ps1 passed with self-contained output out/win-x64-0.2.1. Static layers remain retained during animated frames, offscreen visuals and panel passed.
+- [x] Synthetic CPU command recording: forced full refresh 1.16 ms, 232562 B/frame vs retained 0.27 ms, 98205 B/frame; static refreshes 36 to 0. Not a real GPU/FPS measurement.
+- [ ] Physical acceptance: gifts, stars, snowballs, slow idle and display changes; check stutter and actual GPU load.
