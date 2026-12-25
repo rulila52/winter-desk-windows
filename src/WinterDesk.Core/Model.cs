@@ -75,7 +75,19 @@ public static class TreeGeometry
     }
 }
 public sealed record Ornament(DeskPoint Point, OrnamentColor Color, bool Star=false);
-public sealed record Garland(List<DeskPoint> Points, OrnamentColor Color, bool Tinsel=false);
+public sealed record Garland(List<DeskPoint> Points, OrnamentColor Color, bool Tinsel=false,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool Multicolor=false);
+public static class GarlandLighting
+{
+    static readonly OrnamentColor[] Palette=[OrnamentColor.Ruby,OrnamentColor.Gold,OrnamentColor.Green,OrnamentColor.Ice,OrnamentColor.Pearl];
+    // Stable per-stroke order, not regenerated when animating, saving or refreshing the scene.
+    public static OrnamentColor ColorFor(Garland g,int bulbIndex)=>g.Multicolor&&!g.Tinsel?Palette[Math.Max(0,bulbIndex)%Palette.Length]:g.Color;
+    public static double Brightness(LightMode mode,bool reduced,double elapsed,int bulbIndex)=>mode switch{
+        LightMode.Off=>0,
+        LightMode.Twinkle when !reduced=>.16+.84*(.5+.5*Math.Sin(2.7*elapsed+bulbIndex*1.44)),
+        _=>1
+    };
+}
 public sealed record SnowFigure(DeskPoint Point, int Stage);
 public sealed class DeskComposition
 {
@@ -98,7 +110,7 @@ public sealed class DeskComposition
         Tree=Tree.Bounded;Scale=double.IsFinite(Scale)?Math.Clamp(Scale,.55,1.5):1;
         Ornaments=(Ornaments??[]).Where(o=>Enum.IsDefined(o.Color)).Take(120).Select(o=>o with{Point=o.Star?TreeGeometry.StarPoint:TreeGeometry.NearestBranch(o.Point)}).ToList();
         var star=Ornaments.LastOrDefault(o=>o.Star);Ornaments.RemoveAll(o=>o.Star);if(star!=null)Ornaments.Add(star);
-        Garlands=(Garlands??[]).Where(g=>Enum.IsDefined(g.Color)).Take(35).Select(g=>g with{Points=TreeGeometry.ValidStroke(g.Points??[])}).Where(g=>g.Points.Count>=2).ToList();
+        Garlands=(Garlands??[]).Where(g=>Enum.IsDefined(g.Color)).Take(35).Select(g=>g with{Points=TreeGeometry.ValidStroke(g.Points??[]),Multicolor=g.Multicolor&&!g.Tinsel}).Where(g=>g.Points.Count>=2).ToList();
         Snowmen=(Snowmen??[]).Take(10).Select(s=>s with{Point=s.Point.Bounded,Stage=Math.Clamp(s.Stage,1,3)}).ToList();
     }
     public bool AddOrnament(DeskPoint p,OrnamentColor color,bool star=false){
@@ -107,9 +119,9 @@ public sealed class DeskComposition
         else if(!TreeGeometry.Contains(p))return false;
         if(Ornaments.Count>=120)return false;Ornaments.Add(new(p,color,star));return true;
     }
-    public bool AddGarland(IEnumerable<DeskPoint> points,OrnamentColor color,bool tinsel){
+    public bool AddGarland(IEnumerable<DeskPoint> points,OrnamentColor color,bool tinsel,bool multicolor=false){
         var valid=TreeGeometry.ValidStroke(points);if(valid.Count<2||Garlands.Count>=35||!Enum.IsDefined(color))return false;
-        Garlands.Add(new(valid,color,tinsel));return true;
+        Garlands.Add(new(valid,color,tinsel,multicolor&&!tinsel));return true;
     }
     public void Surprise(Random random){
         OrnamentColor[][] themes=[[OrnamentColor.Ruby,OrnamentColor.Gold],[OrnamentColor.Ice,OrnamentColor.Pearl],[OrnamentColor.Green,OrnamentColor.Gold,OrnamentColor.Pearl],[OrnamentColor.Ruby,OrnamentColor.Ice,OrnamentColor.Pearl]];

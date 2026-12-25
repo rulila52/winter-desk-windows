@@ -30,9 +30,9 @@ internal sealed class OverlayWindow : Window
         Native.SetPassive(this,false);Native.Place(this,Monitor.Work);
     }
     public void ChangeMonitor(Native.Monitor monitor){Monitor=monitor;if(IsVisible&&!interacting)Native.Place(this,monitor.Work);}
-    public bool Begin(DeskMode mode,DeskTool tool,OrnamentColor col){
+    public bool Begin(DeskMode mode,DeskTool tool,OrnamentColor col,bool multicolor=false){
         if(!IsVisible)ShowPassive();
-        interacting=true;Scene.IsHitTestVisible=true;Scene.Configure(mode,tool,col);
+        interacting=true;Scene.IsHitTestVisible=true;Scene.Configure(mode,tool,col,multicolor);
         Native.SetInteractive(this);bool result=Activate();
         Scene.Focus();Keyboard.Focus(Scene);return result;
     }

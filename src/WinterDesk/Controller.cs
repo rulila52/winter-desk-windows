@@ -84,10 +84,10 @@ internal sealed partial class Controller : IDisposable
     public void Surprise(){if(selected is null||Composition is null)return;Stop(false);undo[selected]=Composition.Copy();Composition.Surprise(random);Apply();panel?.Refresh();}
     public void Undo(){if(selected!=null&&undo.Remove(selected,out var c))Replace(c);}
     void Replace(DeskComposition c){if(selected is null)return;Settings.Displays[selected]=c;if(layers.TryGetValue(selected,out var layer))layer.Scene.Composition=c;Apply();panel?.Refresh();}
-    public void Begin(DeskMode mode,DeskTool tool,OrnamentColor col){
+    public void Begin(DeskMode mode,DeskTool tool,OrnamentColor col,bool multicolor=false){
         if(!Settings.DecorationsVisible||selected is null||!layers.TryGetValue(selected,out var window)||mode==DeskMode.Atmosphere)return;
         if(tool==DeskTool.Gifts&&!Settings.Presents)return;
-        Stop(false);interaction=window;bool focused=window.Begin(mode,tool,col);panel?.Hide();tray.Text="Winter Desk - interaction active";
+        Stop(false);interaction=window;bool focused=window.Begin(mode,tool,col,multicolor);panel?.Hide();tray.Text="Winter Desk - interaction active";
         app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>{
             if(interaction!=window)return;
             if(!focused&&!window.OwnsForeground){Stop(false);ShowPanel();panel?.ShowNotice("Could not focus the selected screen. Try again.");}

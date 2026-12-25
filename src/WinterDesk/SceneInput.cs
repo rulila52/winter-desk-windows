@@ -65,7 +65,7 @@ internal sealed partial class SceneView
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e){base.OnMouseLeftButtonUp(e);if(Mode!=DeskMode.Atmosphere){FinishGesture();e.Handled=true;}}
     public void FinishGesture(){
         bool dirty=movingTree||ornamentIndex>=0;
-        if(stroke.Count>0)dirty|=Composition.AddGarland(stroke,Color,Tool==DeskTool.Tinsel);
+        if(stroke.Count>0)dirty|=Composition.AddGarland(stroke,Color,Tool==DeskTool.Tinsel,Multicolor);
         movingTree=false;ornamentIndex=-1;stroke.Clear();strokeEnded=false;
         if(IsMouseCaptured)ReleaseMouseCapture();
         if(dirty)Save();else InvalidateVisual();

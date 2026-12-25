@@ -84,7 +84,7 @@ internal static class Art
     sealed class GarlandArt{
         internal readonly DrawingGroup Wire;
         internal readonly Lazy<DrawingGroup> Steady,Off;
-        internal readonly (Point Point,double Offset)[] Bulbs;
+        internal readonly (Point Point,Brush Color,int Index)[] Bulbs;
         internal readonly Brush Color;
         internal GarlandArt(Garland g){
             var p=g.Points.Select(TreeLocal).ToArray();Color=Paint(g.Color);
@@ -92,27 +92,29 @@ internal static class Art
                 if(g.Tinsel){Line(d,p,Ink(.08,.1,.09,.65),8);Line(d,p,Color,6);Line(d,p,Ink(1,1,1,.5),1.4);}
                 else Line(d,p,Ink(.11,.18,.13),2);
             });
-            var bulbs=new List<(Point,double)>();double next=0,run=0;
+            var bulbs=new List<(Point,Brush,int)>();double next=0,run=0;
             if(!g.Tinsel)for(int i=1;i<p.Length;i++){
                 double len=(p[i]-p[i-1]).Length;if(len<.001)continue;
-                while(next<=run+len){double t=(next-run)/len;bulbs.Add((p[i-1]+(p[i]-p[i-1])*Math.Clamp(t,0,1),next*.09));next+=16;}
+                while(next<=run+len){double t=(next-run)/len;bulbs.Add((p[i-1]+(p[i]-p[i-1])*Math.Clamp(t,0,1),Paint(GarlandLighting.ColorFor(g,bulbs.Count)),bulbs.Count));next+=16;}
                 run+=len;
             }
-            Bulbs=bulbs.ToArray();Steady=new(()=>FreezeDrawing(d=>{d.DrawDrawing(Wire);foreach(var bulb in Bulbs)DrawBulb(d,bulb.Point,Color,1);}));
-            Off=new(()=>FreezeDrawing(d=>{d.DrawDrawing(Wire);var off=Ink(.22,.26,.23);foreach(var bulb in Bulbs)Circle(d,bulb.Point.X,bulb.Point.Y,3.5,off);}));
+            Bulbs=bulbs.ToArray();Steady=new(()=>FreezeDrawing(d=>{d.DrawDrawing(Wire);foreach(var bulb in Bulbs)DrawBulb(d,bulb.Point,bulb.Color,1);}));
+            Off=new(()=>FreezeDrawing(d=>{d.DrawDrawing(Wire);foreach(var bulb in Bulbs)Circle(d,bulb.Point.X,bulb.Point.Y,3.5,DarkBulb);}));
         }
     }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Garland,GarlandArt> GarlandDrawings=new();
+    static readonly Brush DarkBulb=Ink(.07,.10,.08);
     static void DrawBulb(DrawingContext dc,Point pos,Brush color,double pulse){
         dc.PushOpacity(.16*pulse);Circle(dc,pos.X,pos.Y,9,color);dc.Pop();
-        dc.PushOpacity(.8+.2*pulse);Circle(dc,pos.X,pos.Y,3.8,color);dc.Pop();
-        Circle(dc,pos.X-1,pos.Y+1,1.2,Brushes.White);
+        Circle(dc,pos.X,pos.Y,3.8,DarkBulb);
+        dc.PushOpacity(.10+.90*pulse);Circle(dc,pos.X,pos.Y,3.8,color);dc.Pop();
+        dc.PushOpacity(pulse);Circle(dc,pos.X-1,pos.Y+1,1.2,Brushes.White);dc.Pop();
     }
     internal static void Garland(DrawingContext dc,Garland g,LightMode mode,double time,bool reduced,bool liveStroke=false){
         if(g.Points.Count<2)return;var art=liveStroke?new GarlandArt(g):GarlandDrawings.GetValue(g,static garland=>new GarlandArt(garland));
         if(mode==LightMode.Off){dc.DrawDrawing(art.Off.Value);return;}
         if(g.Tinsel||mode!=LightMode.Twinkle||reduced){dc.DrawDrawing(art.Steady.Value);return;}
-        dc.DrawDrawing(art.Wire);foreach(var bulb in art.Bulbs)DrawBulb(dc,bulb.Point,art.Color,.65+.35*Math.Sin(time*2.7+bulb.Offset));
+        dc.DrawDrawing(art.Wire);foreach(var bulb in art.Bulbs)DrawBulb(dc,bulb.Point,bulb.Color,GarlandLighting.Brightness(mode,reduced,time,bulb.Index));
     }
     internal static void Gift(DrawingContext dc,double x,double y,OrnamentColor col){
         if(!GiftDrawings.TryGetValue(col,out var drawing))GiftDrawings[col]=drawing=FreezeDrawing(d=>DrawGift(d,col));

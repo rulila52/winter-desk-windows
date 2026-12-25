@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 - 25.12.2026 (Windows source preview)
+
+- Added multicolor garlands and softer, more visible phased twinkling shared with the macOS design; preserved existing saved colors, tinsel and reduced motion.
+
 ## 0.1.1 - 25.12.2026 (Windows source preview)
 
 - Optimized effects; added a frame-free garland greeting and corrected deer direction.

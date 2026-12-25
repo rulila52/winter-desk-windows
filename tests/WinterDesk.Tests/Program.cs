@@ -15,6 +15,23 @@ Check(c.Garlands.All(g=>g.Points.Zip(g.Points.Skip(1),TreeGeometry.SegmentFits).
 Check(old.Ornaments.Count!=c.Ornaments.Count,"Snapshot independent");
 c.AddSnow(new(.5,.1));c.AddSnow(new(.5,.1));c.AddSnow(new(.5,.1));Check(c.Snowmen.Count==1&&c.Snowmen[0].Stage==3,"Snowman stages");
 c.Scale=9;c.Tree=new(-4,7);c.Sanitize();Check(c.Scale==1.5&&c.Tree==new DeskPoint(0,1),"Bounded settings");
+// Old settings omit the new flag; even a downgrade can read all previous fields and use the mono fallback.
+var legacy=System.Text.Json.JsonSerializer.Deserialize<Garland>("{\"points\":[{\"x\":0.45,\"y\":0.4},{\"x\":0.55,\"y\":0.4}],\"color\":\"gold\",\"tinsel\":false}",SettingsStore.JsonOptions)!;
+Check(!legacy.Multicolor&&legacy.Color==OrnamentColor.Gold,"Legacy light color preserved");
+Check(!System.Text.Json.JsonSerializer.Serialize(legacy,SettingsStore.JsonOptions).Contains("multicolor"),"Legacy monochrome save unchanged");
+var colorful=legacy with{Multicolor=true};
+var pattern=new[]{OrnamentColor.Ruby,OrnamentColor.Gold,OrnamentColor.Green,OrnamentColor.Ice,OrnamentColor.Pearl};
+Check(Enumerable.Range(0,20).All(i=>GarlandLighting.ColorFor(colorful,i)==pattern[i%pattern.Length]),"Stable multicolor bulbs");
+Check(Enumerable.Range(0,10).All(i=>GarlandLighting.ColorFor(legacy,i)==legacy.Color),"Monochrome bulbs preserved");
+var restored=System.Text.Json.JsonSerializer.Deserialize<Garland>(System.Text.Json.JsonSerializer.Serialize(colorful,SettingsStore.JsonOptions),SettingsStore.JsonOptions)!;
+Check(restored.Multicolor&&restored.Color==legacy.Color,"Multicolor roundtrip with old color fallback");
+var decorated=new DeskComposition();Check(decorated.AddGarland(legacy.Points,OrnamentColor.Gold,false,true),"Draw multicolor light stroke");
+Check(decorated.AddGarland(legacy.Points,OrnamentColor.Ice,true,true),"Draw tinsel with multicolor selection");
+decorated.Sanitize();Check(decorated.Garlands.Count==2&&decorated.Garlands[0].Multicolor&&!decorated.Garlands[1].Multicolor&&decorated.Copy().Garlands[0].Multicolor,"Multicolor only for lights; survives sanitize and undo copy");
+var high=GarlandLighting.Brightness(LightMode.Twinkle,false,Math.PI/2/2.7,0);var low=GarlandLighting.Brightness(LightMode.Twinkle,false,3*Math.PI/2/2.7,0);
+Check(Math.Abs(high-1)<1e-8&&Math.Abs(low-.16)<1e-8,"Smooth bright/dim phases");
+Check(GarlandLighting.Brightness(LightMode.Twinkle,false,0,0)!=GarlandLighting.Brightness(LightMode.Twinkle,false,0,1),"Adjacent bulbs staggered");
+Check(Enumerable.Range(0,20).All(i=>GarlandLighting.Brightness(LightMode.Twinkle,true,i,0)==1&&GarlandLighting.Brightness(LightMode.Steady,false,i,0)==1&&GarlandLighting.Brightness(LightMode.Off,true,i,0)==0),"Reduced motion steady; Off remains off");
 var a=new DisplayCandidate("path-A","DISPLAY1","Same name",true);
 var b=new DisplayCandidate("path-B","DISPLAY2","Same name",false);
 var ids=DisplayRouting.Resolve([b,a]);Check(ids[0].Key=="pnp:path-A","Primary sorted");

@@ -26,6 +26,7 @@ internal sealed partial class SceneView : FrameworkElement
     public DeskMode Mode {get;private set;}
     public DeskTool Tool {get;private set;}
     public OrnamentColor Color {get;private set;}
+    public bool Multicolor {get;private set;}
     static readonly DeskPoint[] GiftPositions=[new(.23,.015),new(.50,.012),new(.78,.015)];
     readonly record struct Flake(double X,double Y,double Speed,double Radius,double Drift);
     readonly record struct SceneEffect(Point Start,Point End,double Age,bool Gift);
@@ -34,9 +35,9 @@ internal sealed partial class SceneView : FrameworkElement
         SnapsToDevicePixels=false;
         LostMouseCapture+=(_,_)=>{if(Mode==DeskMode.Decorate)FinishGesture();};
     }
-    public void Configure(DeskMode mode,DeskTool tool,OrnamentColor col){
-        if(mode!=Mode||tool!=Tool)FinishGesture();
-        Mode=mode;Tool=tool;Color=col;Cursor=mode==DeskMode.Atmosphere?Cursors.Arrow:Cursors.Cross;
+    public void Configure(DeskMode mode,DeskTool tool,OrnamentColor col,bool multicolor=false){
+        if(mode!=Mode||tool!=Tool||col!=Color||multicolor!=Multicolor)FinishGesture();
+        Mode=mode;Tool=tool;Color=col;Multicolor=tool==DeskTool.Lights&&multicolor;Cursor=mode==DeskMode.Atmosphere?Cursors.Arrow:Cursors.Cross;
         InvalidateVisual();
     }
     public void ClearEffects(){effects.Clear();InvalidateVisual();}
@@ -81,7 +82,7 @@ internal sealed partial class SceneView : FrameworkElement
         var (x,b,s)=LayoutTree();dc.PushTransform(new TranslateTransform(x,b));dc.PushTransform(new ScaleTransform(s,-s));
         Art.Tree(dc);
         foreach(var g in Composition.Garlands)Art.Garland(dc,g,Settings.Lights,time,Settings.ReducedMotion);
-        if(stroke.Count>1)Art.Garland(dc,new Garland(stroke,Color,Tool==DeskTool.Tinsel),Settings.Lights,time,Settings.ReducedMotion,liveStroke:true);
+        if(stroke.Count>1)Art.Garland(dc,new Garland(stroke,Color,Tool==DeskTool.Tinsel,Multicolor),Settings.Lights,time,Settings.ReducedMotion,liveStroke:true);
         foreach(var o in Composition.Ornaments)Art.Ornament(dc,o);
         if(Settings.Presents)for(int i=0;i<GiftPositions.Length;i++){var p=Art.TreeLocal(GiftPositions[i]);Art.Gift(dc,p.X,p.Y,GiftColors[i]);}
         dc.Pop();dc.Pop();

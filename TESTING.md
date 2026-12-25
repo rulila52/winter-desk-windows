@@ -28,3 +28,8 @@
 - [x] Stable visual tree, dependent controls, scroll offset and active tab/tool, without visible windows or live user settings.
 - [x] Synthetic WPF CPU command recording (36 frames, 28 effects): baseline 1.28 ms and 725,473 bytes/frame vs optimized 0.62 ms and 142,763 bytes/frame; no real desktop/GPU FPS claim.
 - [ ] Real 0.1.1 acceptance: smooth stars/snowballs; greeting drawn as lights; stationary deer faces center; minimize/close to tray and reopen; settings scroll/controls do not jump; test multi-display.
+## 0.2.0 regression verification
+
+- [x] Full test.ps1 passed: model tests, x64 publish to out/win-x64-0.2.0, offscreen scene/greeting/deer, multicolor pixel checks and steady/off/reduced/twinkle phases, stable settings panel.
+- [x] Old monochrome garland JSON remains compatible; deterministic palette, pulse and new optional flag roundtrip.
+- [ ] Physical acceptance: choose Multicolor from Decorate > Lights; paint and reopen; compare Steady, Off, Twinkle and Reduce motion; test the same scenes on macOS, multi-display, Win+D behavior and brightness.

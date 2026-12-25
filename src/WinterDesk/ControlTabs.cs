@@ -8,6 +8,7 @@ using WinterDesk.Core;
 namespace WinterDesk;
 internal sealed partial class ControlPanel
 {
+    bool multicolorLights;
     StackPanel Atmosphere(){
         var p=Stack();p.Children.Add(Text("Decorations are always click-through in Atmosphere mode.",13,Muted));
         Label(p,"Show on");
@@ -31,18 +32,28 @@ internal sealed partial class ControlPanel
     StackPanel Decorate(){
         var p=Stack();p.Children.Add(Text("Choose a tool, then start on the selected monitor. Esc or switching apps restores normal input.",13,Muted));Label(p,"Tool");
         var tools=new[]{DeskTool.Ornament,DeskTool.Lights,DeskTool.Tinsel,DeskTool.Star,DeskTool.MoveTree,DeskTool.Erase};
-        p.Children.Add(Combo(tools,()=>decorateTool,v=>{decorateTool=v;},v=>v==DeskTool.MoveTree?"Move tree":v.ToString()));
+        p.Children.Add(Combo(tools,()=>decorateTool,v=>{decorateTool=v;Refresh();},v=>v==DeskTool.MoveTree?"Move tree":v.ToString()));
         Label(p,"Color");var colors=new WrapPanel{Margin=new Thickness(0,1,0,8)};
         foreach(var col in Enum.GetValues<OrnamentColor>()){
-            var b=Button(col.ToString(),()=>{color=col;Refresh();});
+            var b=Button(col.ToString(),()=>{color=col;if(decorateTool==DeskTool.Lights)multicolorLights=false;Refresh();});
             b.Background=Art.Paint(col);b.Foreground=col==OrnamentColor.Ruby?Brushes.White:Brushes.Black;
             b.BorderThickness=new Thickness(3);
-            refreshers.Add(()=>b.BorderBrush=col==color?Navy:Brushes.Transparent);
+            refreshers.Add(()=>b.BorderBrush=col==color&&!(decorateTool==DeskTool.Lights&&multicolorLights)?Navy:Brushes.Transparent);
             colors.Children.Add(b);
         }
+        var rainbow=Button("Multicolor",()=>{multicolorLights=true;Refresh();},enabled:()=>decorateTool==DeskTool.Lights);
+        var rainbowContent=new StackPanel{Orientation=Orientation.Horizontal};
+        rainbowContent.Children.Add(new TextBlock{Text="Multicolor",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)});
+        var swatch=new Garland([],OrnamentColor.Gold,Multicolor:true);
+        for(int i=0;i<5;i++)rainbowContent.Children.Add(new Border{Width=7,Height=9,CornerRadius=new CornerRadius(3),Margin=new Thickness(1,0,0,0),VerticalAlignment=VerticalAlignment.Center,Background=Art.Paint(GarlandLighting.ColorFor(swatch,i))});
+        rainbow.Content=rainbowContent;rainbow.BorderThickness=new Thickness(3);
+        System.Windows.Automation.AutomationProperties.SetName(rainbow,"Multicolor lights");
+        rainbow.ToolTip="Festive alternating colors (Lights tool only)";
+        refreshers.Add(()=>rainbow.BorderBrush=decorateTool==DeskTool.Lights&&multicolorLights?Navy:Brushes.Transparent);
+        colors.Children.Add(rainbow);
         p.Children.Add(colors);
         p.Children.Add(Text("Hang baubles on branches; drag to draw a continuous garland. Stars snap to the top. Move tree by dragging its branches.",12,Muted));
-        p.Children.Add(Button("Start on desktop",()=>c.Begin(DeskMode.Decorate,decorateTool,color),true,()=>c.Composition!=null&&c.Settings.DecorationsVisible));
+        p.Children.Add(Button("Start on desktop",()=>c.Begin(DeskMode.Decorate,decorateTool,color,multicolorLights&&decorateTool==DeskTool.Lights),true,()=>c.Composition!=null&&c.Settings.DecorationsVisible));
         Rule(p);
         Label(p,"Tree size");
         p.Children.Add(Slider(.55,1.5,()=>c.Composition?.Scale??1,v=>{if(c.Composition!=null){c.Composition.Scale=v;c.Apply();}},()=>c.Composition!=null));
