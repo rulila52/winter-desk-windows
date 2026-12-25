@@ -1,4 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -27,7 +33,7 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         using var cancel=new CancellationTokenSource();
-        var state=new ProbeState{Retained=!args.Contains("--draw-snow"),RetainedOnly=args.Contains("--retained-only"),Scenario=args.Contains("--scenario")};
+        var state=new ProbeState{Retained=!args.Contains("--draw-snow"),RetainedOnly=args.Contains("--retained-only"),Scenario=args.Contains("--scenario"),WinterScene=args.Contains("--winter-scene")};
         using var ui=new ProbeContext(preview,dual,state,cancel);
         Application.Run(ui);
         cancel.Cancel();
@@ -43,7 +49,7 @@ internal sealed class ProbeState
 {
     public volatile int Density=180;
     public volatile bool Moving=true;
-    public bool Retained,RetainedOnly,Scenario;
+    public bool Retained,RetainedOnly,Scenario,WinterScene;
 }
 internal sealed class SurfaceForm : Form
 {
@@ -86,7 +92,7 @@ internal sealed class ProbeContext : ApplicationContext
         foreach(var b in bounds){
             var surface=new SurfaceForm(b);surfaces.Add(surface);
             var worker=new RenderWorker(surface.Handle,b.Width,b.Height,preview,settings,c.Token);workers.Add(worker);
-            if(preview)surface.Show();
+            if(preview){if(settings.WinterScene)surface.MouseDown+=(_,e)=>worker.AddEffect(e.X,e.Y,e.Button==MouseButtons.Right);surface.Show();}
         }
         if(preview){
             panel=new Form{Text="Winter Desk GPU probe — not production",Width=440,Height=245,StartPosition=FormStartPosition.CenterScreen};
@@ -110,7 +116,7 @@ internal sealed class ProbeContext : ApplicationContext
                 else if(scenarioStep==1&&now>=2000){settings.Moving=false;scenarioStep++;}
                 else if(scenarioStep==2&&now>=3000){settings.Density=180;settings.Moving=true;scenarioStep++;}
             }
-            if(workers.Any(x=>x.Failed)||(!preview&&now>=4500))ExitThread();
+            if(workers.Any(x=>x.Failed)||(!preview&&now>=(settings.WinterScene?10000:4500)))ExitThread();
         };
         // A WM_TIMER interval is quantized by the OS timer. Measure actual UI queue
         // responsiveness separately by posting one timestamped callback at a time.
@@ -144,19 +150,21 @@ internal static class Stats
 internal sealed class RenderWorker
 {
     readonly nint hwnd;readonly int width,height;readonly bool visible;readonly ProbeState state;readonly CancellationToken cancel;
+    readonly ConcurrentQueue<(float X,float Y,bool Gift)> incoming=new();
+    readonly List<(float X,float Y,bool Gift,double Start)> effects=[];
     readonly Thread thread;readonly List<double> intervals=[],costs=[],presentCosts=[];
     volatile bool failed;string? error;
-    string adapter="not initialized";bool readbackPassed;int frames,occluded,statsSamples,retainedVisuals,retainedCommits;uint firstPresent,lastPresent,firstRefresh,lastRefresh;
+    string adapter="not initialized";bool readbackPassed;int frames,occluded,statsSamples,retainedVisuals,retainedCommits,assetUploads;uint firstPresent,lastPresent,firstRefresh,lastRefresh;
     public bool Failed=>failed;
     public RenderWorker(nint hwnd,int width,int height,bool visible,ProbeState state,CancellationToken cancel)
     {
         this.hwnd=hwnd;this.width=width;this.height=height;this.visible=visible;this.state=state;this.cancel=cancel;
         thread=new Thread(Run){Name="Winter Desk GPU render worker",IsBackground=true};
-        thread.SetApartmentState(ApartmentState.MTA);
+        thread.SetApartmentState(state.WinterScene?ApartmentState.STA:ApartmentState.MTA);
     }
-    public void Start()=>thread.Start();
+    public void AddEffect(float x,float y,bool gift){if(incoming.Count<28)incoming.Enqueue((x,y,gift));} public void Start()=>thread.Start();
     public void Join(){if(!thread.Join(TimeSpan.FromSeconds(8))){error="Render worker did not stop in 8 seconds";failed=true;}}
-    public string Report()=> $"{width}x{height} | adapter {adapter} | GPU pixel readback={readbackPassed}, accepted Present calls={frames}, retained snow visuals={retainedVisuals}, retained scene updates={retainedCommits}, occluded={occluded}, statistics samples={statsSamples}, present counter delta={lastPresent-firstPresent}, refresh delta={lastRefresh-firstRefresh}\n  frame intervals {Stats.Summary(intervals)} | draw+submit {Stats.Summary(costs)} | Present wait {Stats.Summary(presentCosts)}"+(error==null?"":"\n  ERROR: "+error);
+    public string Report()=> $"{width}x{height} | adapter {adapter} | GPU pixel readback={readbackPassed}, accepted Present calls={frames}, retained snow visuals={retainedVisuals}, retained scene updates={retainedCommits}, original assets uploaded={assetUploads}, occluded={occluded}, statistics samples={statsSamples}, present counter delta={lastPresent-firstPresent}, refresh delta={lastRefresh-firstRefresh}\n  frame intervals {Stats.Summary(intervals)} | draw+submit {Stats.Summary(costs)} | Present wait {Stats.Summary(presentCosts)}"+(error==null?"":"\n  ERROR: "+error);
     void Run()
     {
         try{
@@ -202,13 +210,16 @@ internal sealed class RenderWorker
         using var comp=DComp.DCompositionCreateDevice<IDCompositionDevice>(dxgi);
         comp.CreateTargetForHwnd(hwnd,true,out var target).CheckError();using var rootTarget=target!;
         comp.CreateVisual(out var v).CheckError();using var visual=v!;
-        visual.SetContent(chain).CheckError();rootTarget.SetRoot(visual).CheckError();comp.Commit().CheckError();
+                visual.SetContent(chain).CheckError();
+        comp.CreateVisual(out var rv).CheckError();using var root=rv!;
+        root.AddVisual(visual,true,null).CheckError();rootTarget.SetRoot(root).CheckError();comp.Commit().CheckError();
                 using var d2d=D2D1.D2D1CreateDevice(dxgi);
-        using var retained=state.Retained?new RetainedSnow(comp,visual,d2d,width,height):null;
+        using var retained=state.Retained?new RetainedSnow(comp,root,d2d,width,height,state.WinterScene?visual:null):null;
         using var draw=d2d.CreateDeviceContext(DeviceContextOptions.None);
         using var buffer=chain.GetBuffer<IDXGISurface>(0);
         using var bitmap=draw.CreateBitmapFromDxgiSurface(buffer,new BitmapProperties1(new PixelFormat(Format.B8G8R8A8_UNorm,D2Alpha.Premultiplied),96,96,BitmapOptions.Target|BitmapOptions.CannotDraw));
         draw.Target=bitmap;
+        using var assets=state.WinterScene?new OriginalSceneAssets(draw,width,height):null;assetUploads=assets?.AssetUploads??0;
         using var snow=draw.CreateSolidColorBrush(new Color4(.94f,.99f,1,.75f));
         using var gold=draw.CreateSolidColorBrush(new Color4(1,.75f,.2f,.9f));
         using var green=draw.CreateSolidColorBrush(new Color4(.06f,.34f,.18f,.9f));
@@ -239,7 +250,7 @@ internal sealed class RenderWorker
             if(retained?.Update(state.Density,state.Moving,sceneTime)==true)retainedCommits++;
             retainedVisuals=retained?.Count??0;
             long start=Stopwatch.GetTimestamp();
-            draw.BeginDraw();draw.Clear(new Color4(.04f,.10f,.20f,.30f));
+            draw.BeginDraw();draw.Clear(state.WinterScene?new Color4(0,0,0,0):new Color4(.04f,.10f,.20f,.30f));
             int count=state.Retained?0:state.Density;
             for(int i=0;i<count;i++){
                 var f=particles[i];float x=(float)((f.X+f.Drift*sceneTime%1+1)%1*width),y=(float)((f.Y+f.Speed*sceneTime)%1*height);
@@ -247,8 +258,14 @@ internal sealed class RenderWorker
             }
             // Representative foreground motion, not the final Winter Desk assets.
             float cx=width*.6f,cy=height*.5f;
-            if(!state.RetainedOnly)for(int i=0;i<36;i++){float phase=(float)(i*Math.PI/18+sceneTime*1.6);float r=25+i%5*11;draw.FillEllipse(new Ellipse(new Vector2(cx+MathF.Cos(phase)*r,cy+MathF.Sin(phase)*r),3,3),gold);}
-            if(!state.RetainedOnly)draw.FillEllipse(new Ellipse(new Vector2(30+(float)(sceneTime*80%Math.Max(1,width-60)),height-30),24,14),green);
+            if(assets!=null){
+                assets.Draw(sceneTime,!state.Moving);
+                while(incoming.TryDequeue(out var e)){if(effects.Count>=28)effects.RemoveAt(0);effects.Add((e.X,e.Y,e.Gift,now));}
+                if(!visible&&frames%40==0){if(effects.Count>=28)effects.RemoveAt(0);effects.Add((width*.5f,height*.5f,frames%80==0,now));}
+                effects.RemoveAll(e=>now-e.Start>(e.Gift?2.3:4.6));
+                foreach(var e in effects)assets.DrawEffect(e.X,e.Y,now-e.Start,e.Gift,!state.Moving);
+            }else if(!state.RetainedOnly)for(int i=0;i<36;i++){float phase=(float)(i*Math.PI/18+sceneTime*1.6);float r=25+i%5*11;draw.FillEllipse(new Ellipse(new Vector2(cx+MathF.Cos(phase)*r,cy+MathF.Sin(phase)*r),3,3),gold);}
+            if(assets==null&&!state.RetainedOnly)draw.FillEllipse(new Ellipse(new Vector2(30+(float)(sceneTime*80%Math.Max(1,width-60)),height-30),24,14),green);
             draw.EndDraw().CheckError();
             if(!visible&&frames==0){
                 // Validate actual GPU pixels for the premultiplied-alpha surface, not just commands.
@@ -263,8 +280,12 @@ internal sealed class RenderWorker
                     int x=0,y=0;uint row=mapped.RowPitch;
                     int alpha=Marshal.ReadByte(mapped.DataPointer,y*(int)row+x*4+3);
                     int blue=Marshal.ReadByte(mapped.DataPointer,y*(int)row+x*4);
-                    if(alpha<65||alpha>90||blue>alpha)throw new Exception($"Unexpected premultiplied GPU BGRA: alpha={alpha} blue={blue}");
-                    if(!state.RetainedOnly){
+                    if((state.WinterScene?alpha!=0:alpha<65||alpha>90)||blue>alpha)throw new Exception($"Unexpected premultiplied GPU BGRA: alpha={alpha} blue={blue}");
+                    if(assets!=null){
+                        var sample=assets.TreeSample;
+                        int treeAlpha=Marshal.ReadByte(mapped.DataPointer,(int)sample.Y*(int)row+(int)sample.X*4+3);
+                        if(treeAlpha<180)throw new Exception($"Original tree GPU pixel missing: alpha={treeAlpha}");
+                    }else if(!state.RetainedOnly){
                         int sx=(int)(cx+25*Math.Cos(sceneTime*1.6)),sy=(int)(cy+25*Math.Sin(sceneTime*1.6));
                         int starAlpha=Marshal.ReadByte(mapped.DataPointer,sy*(int)row+sx*4+3);
                         if(starAlpha<180)throw new Exception($"GPU foreground pixel missing: alpha={starAlpha}");
@@ -292,15 +313,16 @@ internal sealed class RetainedSnow : IDisposable
     const int SpriteSize=8,Max=280;
     readonly IDCompositionDevice comp;
     readonly IDCompositionVisual parent;
+    readonly IDCompositionVisual? before;
     readonly IDCompositionSurface sprite;
     readonly IDCompositionVisual[] visuals=new IDCompositionVisual[Max];
     readonly (float x,float y,float speed)[] flakes=new (float,float,float)[Max];
     readonly int height;
     bool? moving;
     public int Count{get;private set;}
-    public RetainedSnow(IDCompositionDevice comp,IDCompositionVisual parent,ID2D1Device d2d,int width,int height)
+    public RetainedSnow(IDCompositionDevice comp,IDCompositionVisual parent,ID2D1Device d2d,int width,int height,IDCompositionVisual? before=null)
     {
-        this.comp=comp;this.parent=parent;this.height=height;
+        this.comp=comp;this.parent=parent;this.height=height;this.before=before;
         comp.CreateSurface(SpriteSize,SpriteSize,Format.B8G8R8A8_UNorm,AlphaMode.Premultiplied,out var surface).CheckError();
         sprite=surface!;
         try{
@@ -344,7 +366,7 @@ internal sealed class RetainedSnow : IDisposable
         if(density==Count&&moving==animate)return false;
         int previous=Count;
         for(int i=density;i<previous;i++)parent.RemoveVisual(visuals[i]).CheckError();
-        for(int i=previous;i<density;i++){parent.AddVisual(visuals[i],true,null).CheckError();Configure(i,animate,elapsed);}
+        for(int i=previous;i<density;i++){parent.AddVisual(visuals[i],before==null,before).CheckError();Configure(i,animate,elapsed);}
         if(moving!=animate)for(int i=0;i<Math.Min(previous,density);i++)Configure(i,animate,elapsed);
         Count=density;moving=animate;comp.Commit().CheckError();return true;
     }

@@ -52,4 +52,14 @@ try{
  File.WriteAllText(Path.Combine(temp,"settings.json"),"{broken");
  Check(store.Load().DecorationsVisible&&store.LastError!=null&&Directory.GetFiles(temp,"*.corrupt-*").Length==1,"Corrupt preservation");
 }finally{Directory.Delete(temp,true);}
+foreach(var (w,h) in new[]{(1920d,1080d),(1080d,1920d),(2560d,1440d),(640d,360d)}){
+ foreach(var tree in new[]{new DeskPoint(0,0),new DeskPoint(.19,.04),new DeskPoint(1,1)}){
+  var layout=SceneLayout.Calculate(w,h,tree,1.5);
+  Check(layout.Left>=-1e-8&&layout.Left+300*layout.Scale<=w+1e-8,"Tree layout horizontal fit");
+  Check(layout.Baseline<=h&&layout.Baseline-400*layout.Scale>=0,"Tree layout vertical fit");
+  var p=new DeskPoint(.45,.7);var px=layout.TreePixel(p);
+  Check(layout.TreePoint(px.X,px.Y).Distance(p)<1e-8,"Shared tree-coordinate roundtrip");
+  var q=layout.PixelPoint(p);Check(layout.Normalized(q.X,q.Y).Distance(p)<1e-8,"Shared scene-coordinate roundtrip");
+ }
+}
 Console.WriteLine("PASS: model, branch geometry, ornaments, lights, snowman, bounded saves, stable displays, scope, reconnect, independent compositions, corrupt-file preservation.");

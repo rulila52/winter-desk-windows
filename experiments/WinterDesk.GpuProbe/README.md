@@ -37,3 +37,13 @@ References:
 - https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/dxgi-flip-model
 - https://learn.microsoft.com/en-us/windows/uwp/gaming/reduce-latency-with-dxgi-1-3-swap-chains
 - https://github.com/amerkoleci/Vortice.Windows
+
+## Original scene workload follow-up
+
+The optional --winter-scene mode links the existing Art and WinterDesk.Core rather than using representative circles. Shared SceneLayout is now used by both fallback and native prototype; core tests verify portrait/landscape fit and normalized/tree pixel roundtrips. Original tree, tinsel, ornaments, garlands, gifts, snowman, bounded 61-pose deer and star sprites are baked offscreen once (68 textures/display). WPF here is only an asset rasterizer, never a desktop renderer nor a per-frame drawing engine. The GPU layers render the texture atlas and light pulses; snow runs in native retained compositor visuals. Left-click a test window to throw snowballs, right-click for gift bursts. This is still a controlled test window rather than desktop overlay; real editing/input/monitor lifecycle integration is next.
+
+    dotnet publish experiments/WinterDesk.GpuProbe/WinterDesk.GpuProbe.csproj -c Release -r win-x64 --self-contained true -o out/gpu-scene-preview
+    .\out\gpu-scene-preview\WinterDesk.GpuProbe.exe --dual --winter-scene
+    .\out\gpu-scene-preview\WinterDesk.GpuProbe.exe --preview --winter-scene
+
+Original-workload hidden dual 1920x1080 and 1080x1920: GPU alpha/tree pixel readback PASS, 68 assets uploaded once each, 544 accepted submissions per surface over about 9 seconds. Mean frame intervals 16.72-16.73ms, p95 17.05-17.07ms, draw+submit p95 0.50/0.54ms, posted UI queue p95 0.65ms. This is not physical DWM FPS. Core test and stable WPF fallback publish/offscreen smoke/panel tests all passed. Keep the prior gpu-probe directory unchanged during user testing.

@@ -70,17 +70,11 @@ internal sealed partial class SceneView : FrameworkElement
         if(lightsChanged){DrawGarlandLayer();lastLightRedraw=time;}
         return snowChanged||effectsChanged||deerChanged||lightsChanged;
     }
-    (double Left,double Base,double Scale) LayoutTree(){
-        double w=ActualWidth,h=ActualHeight;
-        double scale=Math.Max(.01,Math.Min(Math.Max(.01,Math.Min((w-16)/300,(h-32)/400)),Math.Min(1,Math.Min(h*.68/400,w*.7/300))*Composition.Scale));
-        double tw=300*scale,th=400*scale;
-        double x=Math.Clamp(Composition.Tree.X*w,tw/2,Math.Max(tw/2,w-tw/2));
-        double y=Math.Clamp(Composition.Tree.Y*h,16,Math.Max(16,h-th-16));
-        return(x-tw/2,h-y,scale);
-    }
-    DeskPoint Normalized(Point p)=>new DeskPoint(p.X/Math.Max(1,ActualWidth),1-p.Y/Math.Max(1,ActualHeight)).Bounded;
-    DeskPoint TreePoint(Point p){var (x,y,s)=LayoutTree();return new((p.X-x)/(300*s),(y-p.Y)/(400*s));}
-    Point ScenePoint(DeskPoint p)=>new(p.X*ActualWidth,(1-p.Y)*ActualHeight);
+    SceneLayout Layout()=>SceneLayout.Calculate(ActualWidth,ActualHeight,Composition.Tree,Composition.Scale);
+    (double Left,double Base,double Scale) LayoutTree(){var l=Layout();return(l.Left,l.Baseline,l.Scale);}
+    DeskPoint Normalized(Point p)=>Layout().Normalized(p.X,p.Y);
+    DeskPoint TreePoint(Point p)=>Layout().TreePoint(p.X,p.Y);
+    Point ScenePoint(DeskPoint p){var q=Layout().PixelPoint(p);return new(q.X,q.Y);}
     void Save(){Composition.Sanitize();changed();InvalidateVisual();}
     // The WPF parent draws only the background and transparent interaction surface.
     // Child DrawingVisuals retain their content until that particular layer changes.
