@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 25.12.2026
+
+- Replaced the full-screen desktop scene renderer with native GPU compositing for substantially smoother snowfall, animations and interactive effects.
+- Retained desktop interaction modes, independent per-display decorations, tray controls and existing saved compositions; automatically falls back to the previous WPF renderer on GPU failure.
+- Verified native GPU host lifecycle and packaged install, update and removal. Windows 11 x64 preview personally accepted by the project owner.
+
 ## 0.2.2 - 25.12.2026
 
 - Fix uninstall when no startup entry is present.

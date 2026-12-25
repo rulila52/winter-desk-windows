@@ -34,7 +34,7 @@ internal sealed partial class Controller
         Stop(false);var monitor=current.Monitor;current.Close();
         layers[key]=new OverlayWindow(monitor,Settings,Settings.ForDisplay(key),Persist,Stop);
         if(Settings.DecorationsVisible)layers[key].ShowPassive();
-        panel?.ShowNotice("GPU preview failed on "+monitor.Identity.Candidate.Label+". Using the stable renderer on that display.");
+        panel?.ShowNotice("GPU renderer unavailable on "+monitor.Identity.Candidate.Label+". Using the stable renderer on that display.");
         try{System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"winter-desk-gpu-error.txt"),error+Environment.NewLine);}catch{}
     }
     void ReconcileDeer(){

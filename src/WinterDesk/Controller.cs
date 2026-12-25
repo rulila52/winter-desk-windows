@@ -22,7 +22,7 @@ internal sealed partial class Controller : IDisposable
     readonly Stopwatch clock=Stopwatch.StartNew();
     readonly Random random=new();
     readonly Dictionary<string,IOverlayHost> layers=[];
-    readonly bool useGpu;
+    readonly bool useGpu,gpuPreview;
     readonly Dictionary<string,AboveDeer> deer=[];
     readonly Dictionary<string,DeskComposition> undo=[];
     IReadOnlyList<Native.Monitor> monitors=[];
@@ -34,7 +34,7 @@ internal sealed partial class Controller : IDisposable
     bool disposed,topologyPending;
     long topologyGeneration;
     public WinterSettings Settings {get;}
-    public bool IsGpuPreview=>useGpu;
+    public bool IsGpuPreview=>gpuPreview;
     public string? Error=>store.LastError;
     public string? Selected => selected;
     public DeskComposition? Composition=>selected is null?null:Settings.ForDisplay(selected);
@@ -42,8 +42,8 @@ internal sealed partial class Controller : IDisposable
     public IReadOnlyList<Native.Monitor> EnabledMonitors => Settings.Scope==DisplayScope.MainDisplay?monitors.Take(1).ToArray():monitors;
     public bool CanUndo=>selected!=null&&undo.ContainsKey(selected);
     public bool IsInteracting=>interaction!=null; public bool IsShuttingDown=>disposed;
-    public Controller(Application app,string? settingsPath=null,bool useGpu=false){
-        this.app=app;this.useGpu=useGpu;store=new(settingsPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WinterDesk","settings.json"));Settings=store.Load();
+    public Controller(Application app,string? settingsPath=null,bool useGpu=false,bool gpuPreview=false){
+        this.app=app;this.useGpu=useGpu;this.gpuPreview=gpuPreview;store=new(settingsPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WinterDesk","settings.json"));Settings=store.Load();
         var resource=Application.GetResourceStream(new Uri("pack://application:,,,/WinterDesk.ico",UriKind.Absolute));
         icon=resource is null?(Drawing.Icon)Drawing.SystemIcons.Application.Clone():new Drawing.Icon(resource.Stream);
         tray=new Forms.NotifyIcon{Icon=icon,Text="Winter Desk",Visible=false};

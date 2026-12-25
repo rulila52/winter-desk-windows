@@ -1,3 +1,4 @@
+param([string]$PreviousReleaseZip)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\common.ps1"
 [xml]$project=Get-Content -LiteralPath "$Root\src\WinterDesk\WinterDesk.csproj" -Raw
@@ -50,7 +51,19 @@ try{
         $package=Join-Path $verify 'package'
         $installed=Join-Path $env:LOCALAPPDATA 'Programs\WinterDesk'
         $shortcut=Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Winter Desk.lnk'
+        if($PreviousReleaseZip){
+            $previous=(Resolve-Path -LiteralPath $PreviousReleaseZip).Path
+            if($previous -eq $zip){throw "Previous release cannot be the target ZIP"}
+            $previousPackage=Join-Path $verify "previous-package"
+            [IO.Compression.ZipFile]::ExtractToDirectory($previous,$previousPackage)
+            & "$previousPackage\install.ps1"
+            if(!(Test-Path -LiteralPath "$installed\WinterDesk.dll")){throw "Previous release install failed"}
+            $oldHash=(Get-FileHash -LiteralPath "$installed\WinterDesk.dll").Hash
+            Write-Host "PASS: previous release installed in isolated user directory."
+        }
         & "$package\install.ps1"
+        if($PreviousReleaseZip -and ((Get-FileHash -LiteralPath "$installed\WinterDesk.dll").Hash -eq $oldHash)){throw "Upgrade did not replace previous DLL"}
+        if((Get-FileHash -LiteralPath "$installed\WinterDesk.dll").Hash -ne (Get-FileHash -LiteralPath "$package\app\WinterDesk.dll").Hash){throw "Installed DLL differs from release package"}
         if(!(Test-Path -LiteralPath "$installed\.winterdesk-install") -or !(Test-Path -LiteralPath "$installed\WinterDesk.exe") -or !(Test-Path -LiteralPath $shortcut)){throw 'Installer smoke failed'}
         & "$package\install.ps1"
         if(!(Test-Path -LiteralPath "$installed\WinterDesk.exe")){throw 'Update smoke failed'}

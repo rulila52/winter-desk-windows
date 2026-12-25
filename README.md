@@ -1,6 +1,6 @@
 # Winter Desk for Windows
 
-A tiny native Windows desktop winter playground, ported from the macOS Winter Desk to C# / WPF. Decorate a Christmas tree, let snow fall, toss snowballs and open presents without changing the wallpaper or the real desktop files.
+A tiny native Windows desktop winter playground, ported from the macOS Winter Desk to C# with native DirectComposition/Direct2D GPU scenes and a WPF settings panel. Decorate a Christmas tree, let snow fall, toss snowballs and open presents without changing the wallpaper or the real desktop files.
 
 ## Local trial (no installation)
 
@@ -9,7 +9,7 @@ Windows builds target .NET 10 LTS and are self-contained. For a ready-to-install
 1. Open a terminal in the project directory.
 2. Install a **local** SDK if you do not already have .NET 10 SDK: `powershell -ExecutionPolicy Bypass -File .\setup-sdk.ps1`. No system SDK is modified.
 3. Build only: `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
-4. Launch `out\win-x64\WinterDesk.exe` or `powershell -ExecutionPolicy Bypass -File .\run.ps1`. Keep the entire output directory; the EXE is not a single-file bundle.
+4. Launch `out\win-x64\WinterDesk.exe` or `powershell -ExecutionPolicy Bypass -File .\run.ps1`. Keep the entire output directory; the EXE is not a single-file bundle. GPU is the default; quit and launch with `--wpf-renderer` to force the previous renderer if needed. The `--gpu-renderer` flag is for the isolated development preview only.
 5. Quit from the snowflake tray icon or the panel.
 
 Windows 11 x64 is the local build platform. The API target also accommodates Windows 10 and ARM64 (`-Runtime win-arm64`), but actual Windows 10 and ARM64 UI acceptance is still pending. Microsoft supports specific Windows versions/editions according to its [.NET platform policy](https://dotnet.microsoft.com/en-us/platform/support/policy) and [Windows installation requirements](https://learn.microsoft.com/en-us/dotnet/core/install/windows).
@@ -25,9 +25,9 @@ The snowflake tray icon toggles the settings panel with a left click. Reopening 
 
 ## Native window behavior and limits
 
-A WPF per-monitor-DPI scene exists for each enabled display, placed in the monitor working area using native pixel coordinates. Passive desktop layers use native bottom z-order, tool-window, click-through and no-activation flags; they never mutate Explorer, change its internals, capture input globally or install hooks. A separate small optional topmost window is used for the deer, and a temporary topmost window for greetings. Both are click-through and nonactivating. The backdrop is a translucent optional illustration, not a system wallpaper replacement.
+A native GPU-composited per-monitor-DPI scene exists for each enabled display (with automatic WPF fallback), placed in the monitor working area using native pixel coordinates. Passive desktop layers use native bottom z-order, tool-window, click-through and no-activation flags; they never mutate Explorer, change its internals, capture input globally or install hooks. A separate small optional topmost window is used for the deer, and a temporary topmost window for greetings. Both are click-through and nonactivating. The backdrop is a translucent optional illustration, not a system wallpaper replacement.
 
-Win+D (Show Desktop) may hide our ordinary window layers; we do not bypass it or inject into Explorer. The winter backdrop is deliberately translucent. Windows Explorer shell z-order, mouse passthrough to desktop icons, virtual-desktop behavior, fullscreen windows, mixed-DPI physical screens, projector reconnect and Windows 10 still need real use verification. No unsupported Explorer WorkerW message or desktop shell injection is used. Physical interaction must be verified before an installer release.
+Win+D (Show Desktop) may hide our ordinary window layers; we do not bypass it or inject into Explorer. The winter backdrop is deliberately translucent. Windows Explorer shell z-order, mouse passthrough to desktop icons, virtual-desktop behavior, fullscreen windows, mixed-DPI physical screens, projector reconnect and Windows 10 still need real use verification. No unsupported Explorer WorkerW message or desktop shell injection is used. The full GPU preview was physically accepted on Windows 11 x64; the detailed mixed-display/Windows 10 and ARM64 matrix remains open.
 
 Settings are stored under `%LOCALAPPDATA%\WinterDesk\settings.json`, with atomic replacement, previous-file backup, corrupt JSON preservation and per-display hardware-interface IDs (fallback to runtime IDs only when hardware identifiers are unavailable/ambiguous). Monitor disconnect never deletes its saved composition. The preference falls back to the main display while the desired screen is missing.
 
@@ -39,4 +39,4 @@ Settings are stored under `%LOCALAPPDATA%\WinterDesk\settings.json`, with atomic
 
 ## Development
 
-`powershell -ExecutionPolicy Bypass -File .\test.ps1` runs pure model tests, creates a self-contained executable and performs scene/greeting/deer and settings-panel offscreen tests without creating visible desktop windows. Use -OutputDirectory to test a separate output directory while keeping an older local build untouched. The preview PNG appears at `out\preview.png`. See TESTING.md for manual acceptance. Run `powershell -File .\release.ps1` to build, test, package and verify a clean versioned x64 ZIP (including an isolated install/update/uninstall test). Physical Windows 11 acceptance confirmed the visual effects, with occasional remaining stutter; Windows 10 and ARM64 physical testing still pending.
+`powershell -ExecutionPolicy Bypass -File .\test.ps1` runs pure model tests, creates a self-contained executable and performs hidden hardware GPU-host, scene/greeting/deer and settings-panel offscreen tests without creating visible desktop windows. Use -OutputDirectory to test a separate output directory while keeping an older local build untouched. The preview PNG appears at `out\preview.png`. See TESTING.md for manual acceptance. Run `powershell -File .\release.ps1` to build, test, package and verify a clean versioned x64 ZIP (including an isolated install/update/uninstall test); pass `-PreviousReleaseZip <path-to-previous-zip>` to exercise an actual upgrade. Windows 11 x64 GPU preview accepted by the owner; Windows 10 and ARM64 physical testing still pending.

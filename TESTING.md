@@ -45,3 +45,10 @@ Windows model, build, offscreen render benchmark and panel smoke passed. Verify 
 
 
 Artem tested the Windows preview and reported a modest improvement, with remaining stutter. Approved releasing this patch; detailed DWM/transparent-overlay profiling remains a follow-up. Physical mixed-DPI multi-monitor, Windows 10 and ARM64 acceptance remain open.
+
+## 0.3.0 native GPU release
+
+- Full GPU preview physically run and accepted by Artem on Windows 11 x64 (25 December 2026). Local diagnostic did not report a GPU fallback. The hidden host tests exercise two hardware-backed native no-redirection HWNDs, independent updates, mode/edit effects, reduced motion, hide/close and cancellation; these do not establish physical display FPS or cross-process click-through.
+- Production launch and startup use GPU by default with the normal settings file. `--wpf-renderer` forces the previous renderer; `--gpu-renderer` remains the isolated developer preview (separate settings and no startup changes). Verify the flag policy in the hidden panel test.
+- Release script runs Core, hidden GPU host, WPF offscreen and panel regression checks, then tests install/update/removal with isolated user directories; `-PreviousReleaseZip` verifies a genuine previous-version upgrade. No live user installation is modified.
+- Remaining manual matrix: Windows 10, ARM64, physical mixed-DPI/multi-monitor edge cases, Explorer restart/virtual desktops and prolonged idle. Win+D limitations remain unchanged. No measured display FPS claim.
