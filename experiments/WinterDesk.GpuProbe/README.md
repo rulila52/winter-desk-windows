@@ -80,3 +80,8 @@ The hidden GPU host smoke creates real hidden HWNDs and tests hardware initializ
 Alternatively, the locally compiled framework-dependent DLL can run with a .NET 10 SDK/runtime including Microsoft.WindowsDesktop.App. Test --gpu-host-smoke-test first and inspect "%TEMP%\winter-desk-gpu-host-smoke.txt"; only continue on PASS. GPU preview uses a separate gpu-preview-settings.json copied from stable settings if present; never overwrites stable settings.json and disables modification of startup registration. Use Quit in the existing tray/menu, or launch without --gpu-renderer to return to WPF (only after quitting). If GPU initialization fails, inspect "%TEMP%\winter-desk-gpu-error.txt".
 
 Before considering a full release, user must verify physical fullscreen animation and external desktop icon/window click-through, secondary/negative-origin/mixed-DPI displays, scope/main/all changes, window reopening from pointer screen, selected-screen-only edit/play, Escape, Alt+Tab, focus loss, settings hide/quit/tray, backdrop/presents/all tools and saves, existing above deer/greeting click-through, Win+D, device loss/reconnect. If passive native hit-testing fails, disable/quit via the tray immediately; no fullscreen preview should become the default before correct click-through is demonstrated. No unsupported Explorer injection or global input hook.
+
+
+## 0.3.0 status (25 December 2026)
+
+Historical prototype stages above are superseded. The full integrated preview was physically accepted by the owner; Release 0.3.0 enables the GPU renderer by default with the normal saved settings. The legacy renderer can be forced with --wpf-renderer. The full packaging and hidden checks passed. The --gpu-renderer flag is still an isolated developer preview only.
