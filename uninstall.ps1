@@ -19,7 +19,11 @@ if(Test-Path -LiteralPath $menu){
     if($shortcut.TargetPath -eq $exe){Remove-Item -LiteralPath $menu -Force}
 }
 $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-$value=Get-ItemPropertyValue -Path $run -Name 'WinterDesk' -ErrorAction SilentlyContinue
+$value=$null
+if(Test-Path -LiteralPath $run){
+    $key=Get-Item -LiteralPath $run
+    try{$value=$key.GetValue('WinterDesk',$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)}finally{$key.Dispose()}
+}
 if($value -eq ('"'+$exe+'" --background') -or $value -eq ('"'+$exe+'"')){Remove-ItemProperty -Path $run -Name 'WinterDesk'}
 $resolved=(Resolve-Path -LiteralPath $dest).Path
 if($resolved -ne $dest -or [IO.Path]::GetDirectoryName($resolved) -ne $programs){throw 'Unexpected resolved install path.'}

@@ -2,6 +2,8 @@
 
 ## 0.2.2 - 25.12.2026
 
+- Fix uninstall when no startup entry is present.
+
 - Open settings on the monitor of the pointer when launched from the tray or reopened, selecting that scene when enabled; preserve selection when finishing interaction.
 - Lower animation dispatcher priority, limit snow-layer redraws while maintaining elapsed-time motion, and avoid reordering the floating reindeer window on every movement.
 

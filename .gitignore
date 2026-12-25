@@ -7,3 +7,5 @@ dotnet-install.ps1
 *.zip
 .vs/
 .dotnet10/
+
+.dotnet-home/
