@@ -16,6 +16,7 @@ internal sealed partial class Controller : IDisposable
     readonly Application app;
     readonly SettingsStore store;
     readonly Forms.NotifyIcon tray;
+    readonly Forms.ContextMenuStrip trayMenu;
     readonly Drawing.Icon icon;
     readonly DispatcherTimer timer;
     readonly Stopwatch clock=Stopwatch.StartNew();
@@ -38,22 +39,32 @@ internal sealed partial class Controller : IDisposable
     public IReadOnlyList<Native.Monitor> EnabledMonitors => Settings.Scope==DisplayScope.MainDisplay?monitors.Take(1).ToArray():monitors;
     public bool CanUndo=>selected!=null&&undo.ContainsKey(selected);
     public bool IsInteracting=>interaction!=null; public bool IsShuttingDown=>disposed;
-    public Controller(Application app){
-        this.app=app;store=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WinterDesk","settings.json"));Settings=store.Load();
+    public Controller(Application app,string? settingsPath=null){
+        this.app=app;store=new(settingsPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WinterDesk","settings.json"));Settings=store.Load();
         var resource=Application.GetResourceStream(new Uri("pack://application:,,,/WinterDesk.ico",UriKind.Absolute));
         icon=resource is null?(Drawing.Icon)Drawing.SystemIcons.Application.Clone():new Drawing.Icon(resource.Stream);
         tray=new Forms.NotifyIcon{Icon=icon,Text="Winter Desk",Visible=false};
-        var menu=new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Winter Desk",null,(_,_)=>ShowPanel());
-        menu.Items.Add("Finish interaction",null,(_,_)=>Stop(false));
-        menu.Items.Add("Toggle decorations",null,(_,_)=>{Settings.DecorationsVisible=!Settings.DecorationsVisible;Apply();});
-        menu.Items.Add("Quit",null,(_,_)=>Quit());
-        tray.ContextMenuStrip=menu;tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)ShowPanel();};
+        trayMenu=new Forms.ContextMenuStrip();
+        var open=new Forms.ToolStripMenuItem("Open settings",null,(_,_)=>TogglePanel());
+        var finish=new Forms.ToolStripMenuItem("Finish interaction",null,(_,_)=>Stop(true));
+        var visibility=new Forms.ToolStripMenuItem("Show decorations",null,(_,_)=>{Settings.DecorationsVisible=!Settings.DecorationsVisible;Apply();});
+        trayMenu.Items.Add(open);trayMenu.Items.Add(finish);trayMenu.Items.Add(new Forms.ToolStripSeparator());
+        trayMenu.Items.Add(visibility);trayMenu.Items.Add(new Forms.ToolStripSeparator());
+        trayMenu.Items.Add("Quit Winter Desk",null,(_,_)=>Quit());
+        trayMenu.Opening+=(_,_)=>{
+            open.Text=panel?.IsVisible==true?"Hide settings":"Open settings";
+            finish.Enabled=IsInteracting;
+            visibility.Checked=Settings.DecorationsVisible;
+        };
+        tray.ContextMenuStrip=trayMenu;
+        tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)TogglePanel();};
         timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(33)};timer.Tick+=Tick;
         SystemEvents.DisplaySettingsChanged+=DisplayChanged;SystemEvents.SessionSwitch+=SessionChanged;SystemEvents.PowerModeChanged+=PowerChanged;
     }
     public void Start(bool showPanel){Reconcile(true);tray.Visible=true;ScheduleGreeting();timer.Start();if(showPanel)ShowPanel();}
-    public void ShowPanel(){if(disposed)return;Stop(false);if(panel==null){panel=new(this);panel.Closed+=(_,_)=>panel=null;}panel.Refresh();if(!panel.IsVisible)panel.Show();if(panel.WindowState==WindowState.Minimized)panel.WindowState=WindowState.Normal;panel.Activate();}
+    void TogglePanel(){if(disposed)return;if(panel?.IsVisible==true)panel.Hide();else ShowPanel();}
+    internal ControlPanel EnsurePanel(){if(panel==null){panel=new(this);panel.Closed+=(_,_)=>panel=null;}return panel;}
+    public void ShowPanel(){if(disposed)return;Stop(false);var settings=EnsurePanel();settings.Refresh();if(!settings.IsVisible)settings.Show();if(settings.WindowState==WindowState.Minimized)settings.WindowState=WindowState.Normal;settings.Activate();}
     public void SelectDisplay(string key){if(!EnabledMonitors.Any(m=>m.Identity.Key==key))return;Stop(false);selected=key;Settings.PreferredDisplay=key;Persist();panel?.Refresh();}
     public void SetScope(DisplayScope scope){if(Settings.Scope==scope)return;Settings.Scope=scope;Reconcile(true);Persist();}
     public void Apply(){
@@ -65,7 +76,7 @@ internal sealed partial class Controller : IDisposable
         ReconcileDeer();
         if(!Settings.DecorationsVisible||!Settings.FestiveGreeting){CloseGreeting();nextGreeting=0;}
         else if(nextGreeting==0)ScheduleGreeting();
-        Persist();
+        Persist();panel?.Refresh();
     }
     public void Persist()=>store.Save(Settings);
     public void ResetComposition(){if(selected is null)return;Stop(false);undo[selected]=Settings.ForDisplay(selected).Copy();Replace(DeskComposition.Festive());}
@@ -76,14 +87,14 @@ internal sealed partial class Controller : IDisposable
     public void Begin(DeskMode mode,DeskTool tool,OrnamentColor col){
         if(!Settings.DecorationsVisible||selected is null||!layers.TryGetValue(selected,out var window)||mode==DeskMode.Atmosphere)return;
         if(tool==DeskTool.Gifts&&!Settings.Presents)return;
-        Stop(false);interaction=window;bool focused=window.Begin(mode,tool,col);panel?.Hide();
+        Stop(false);interaction=window;bool focused=window.Begin(mode,tool,col);panel?.Hide();tray.Text="Winter Desk - interaction active";
         app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>{
             if(interaction!=window)return;
             if(!focused&&!window.OwnsForeground){Stop(false);ShowPanel();panel?.ShowNotice("Could not focus the selected screen. Try again.");}
         }));
     }
     public void Stop(bool showPanel){
-        var old=interaction;interaction=null;if(old!=null)old.Finish();
+        var old=interaction;interaction=null;if(old!=null){old.Finish();tray.Text="Winter Desk";}
         if(showPanel&&!disposed)ShowPanel();
     }
 }

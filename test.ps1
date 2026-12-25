@@ -1,9 +1,17 @@
-param([ValidateSet('win-x64','win-arm64')][string]$Runtime='win-x64')
+param([ValidateSet('win-x64','win-arm64')][string]$Runtime='win-x64',[string]$OutputDirectory)
 . "$PSScriptRoot\common.ps1"
 Invoke-Dotnet @('run','--project',"$Root\tests\WinterDesk.Tests\WinterDesk.Tests.csproj",'-c','Release')
-& "$Root\build.ps1" -Runtime $Runtime
-$app=Join-Path $Root "out\$Runtime\WinterDesk.exe"
-$proc=Start-Process -FilePath $app -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
-Get-Content -LiteralPath (Join-Path $env:TEMP 'winter-desk-smoke.txt')
-if($proc.ExitCode -ne 0){throw "Smoke test exit code: $($proc.ExitCode)"}
+$target=if($OutputDirectory){[IO.Path]::GetFullPath($OutputDirectory)}else{Join-Path $Root "out\$Runtime"}
+& "$Root\build.ps1" -Runtime $Runtime -OutputDirectory $target
+$app=Join-Path $target 'WinterDesk.exe'
+function Invoke-Smoke([string]$Flag,[string]$Log){
+    $before=Get-Date
+    $proc=Start-Process -FilePath $app -ArgumentList $Flag -Wait -PassThru -WindowStyle Hidden
+    $logPath=Join-Path $env:TEMP $Log
+    if((Test-Path -LiteralPath $logPath) -and (Get-Item -LiteralPath $logPath).LastWriteTime -ge $before){Get-Content -LiteralPath $logPath}
+    else{throw "No fresh smoke output: $Flag (exit $($proc.ExitCode))"}
+    if($proc.ExitCode -ne 0){throw "Smoke test $Flag exit code: $($proc.ExitCode)"}
+}
+Invoke-Smoke '--smoke-test' 'winter-desk-smoke.txt'
+Invoke-Smoke '--panel-smoke-test' 'winter-desk-panel-smoke.txt'
 Copy-Item -LiteralPath (Join-Path $env:TEMP 'winter-desk-preview.png') -Destination "$Root\out\preview.png" -Force

@@ -18,14 +18,17 @@ internal sealed partial class SceneView : FrameworkElement
     Vector offset;
     double time;
     readonly Action changed;
+    Size backdropSize;
+    DrawingGroup? backdropDrawing;
+    static readonly OrnamentColor[] GiftColors=[OrnamentColor.Ruby,OrnamentColor.Ice,OrnamentColor.Green];
     public DeskComposition Composition {get;set;}
     public WinterSettings Settings {get;}
     public DeskMode Mode {get;private set;}
     public DeskTool Tool {get;private set;}
     public OrnamentColor Color {get;private set;}
     static readonly DeskPoint[] GiftPositions=[new(.23,.015),new(.50,.012),new(.78,.015)];
-    sealed record Flake(double X,double Y,double Speed,double Radius,double Drift);
-    sealed record SceneEffect(Point Start,Point End,double Age,bool Gift);
+    readonly record struct Flake(double X,double Y,double Speed,double Radius,double Drift);
+    readonly record struct SceneEffect(Point Start,Point End,double Age,bool Gift);
     public SceneView(WinterSettings settings,DeskComposition composition,Action changed){
         Settings=settings;Composition=composition;this.changed=changed;Focusable=true;ClipToBounds=true;
         SnapsToDevicePixels=false;
@@ -70,14 +73,17 @@ internal sealed partial class SceneView : FrameworkElement
         double w=ActualWidth,h=ActualHeight;if(w<=0||h<=0)return;
         if(Mode!=DeskMode.Atmosphere)dc.DrawRectangle(Art.Ink(0,0,0,1d/255),null,new Rect(0,0,w,h));
         if(!Settings.DecorationsVisible)return;
-        if(Settings.WinterBackdrop)Art.Backdrop(dc,w,h);
-        foreach(var f in flakes)Art.Circle(dc,f.X*w,f.Y*h,f.Radius,Art.Ink(.94,.99,1,.75));
+        if(Settings.WinterBackdrop){
+            if(backdropDrawing==null||backdropSize!=new Size(w,h)){backdropSize=new Size(w,h);backdropDrawing=Art.FreezeDrawing(d=>Art.Backdrop(d,w,h));}
+            dc.DrawDrawing(backdropDrawing);
+        }
+        foreach(var f in flakes)Art.Snowflake(dc,f.X*w,f.Y*h,f.Radius);
         var (x,b,s)=LayoutTree();dc.PushTransform(new TranslateTransform(x,b));dc.PushTransform(new ScaleTransform(s,-s));
         Art.Tree(dc);
         foreach(var g in Composition.Garlands)Art.Garland(dc,g,Settings.Lights,time,Settings.ReducedMotion);
-        if(stroke.Count>1)Art.Garland(dc,new Garland(stroke,Color,Tool==DeskTool.Tinsel),Settings.Lights,time,Settings.ReducedMotion);
+        if(stroke.Count>1)Art.Garland(dc,new Garland(stroke,Color,Tool==DeskTool.Tinsel),Settings.Lights,time,Settings.ReducedMotion,liveStroke:true);
         foreach(var o in Composition.Ornaments)Art.Ornament(dc,o);
-        if(Settings.Presents)for(int i=0;i<GiftPositions.Length;i++){var p=Art.TreeLocal(GiftPositions[i]);Art.Gift(dc,p.X,p.Y,new[]{OrnamentColor.Ruby,OrnamentColor.Ice,OrnamentColor.Green}[i]);}
+        if(Settings.Presents)for(int i=0;i<GiftPositions.Length;i++){var p=Art.TreeLocal(GiftPositions[i]);Art.Gift(dc,p.X,p.Y,GiftColors[i]);}
         dc.Pop();dc.Pop();
         foreach(var figure in Composition.Snowmen){
             var p=ScenePoint(figure.Point);double fs=Math.Min(1,h/680),half=45*fs,full=180*fs;
@@ -92,10 +98,10 @@ internal sealed partial class SceneView : FrameworkElement
         }
     }
     void DrawDeer(DrawingContext dc,double w,double h){
-        double ds=Math.Clamp(h/900,.4,.85),margin=80*ds,distance=Math.Max(0,w-2*margin),travel=distance/42;
+        double ds=Math.Clamp(h/900,.4,.85),margin=Math.Min(w/2,80*ds),distance=Math.Max(0,w-2*margin),travel=distance/42;
         double period=Math.Max(2,2*travel+3),phase=time%period;bool facingRight=phase<travel+1.5;
         double fraction=travel<.01?0:facingRight?Math.Clamp(phase/travel,0,1):1-Math.Clamp((phase-travel-1.5)/travel,0,1);
         double dx=Settings.ReducedMotion?w-margin:margin+distance*fraction;
-        dc.PushTransform(new TranslateTransform(dx,h-12));dc.PushTransform(new ScaleTransform(Settings.ReducedMotion||facingRight?ds:-ds,-ds));Art.Reindeer(dc,Settings.ReducedMotion?0:time*8);dc.Pop();dc.Pop();
+        dc.PushTransform(new TranslateTransform(dx,h-12));dc.PushTransform(new ScaleTransform((Settings.ReducedMotion?Art.FacesCenter(dx,w/2):facingRight)?ds:-ds,-ds));Art.Reindeer(dc,Settings.ReducedMotion?0:time*8);dc.Pop();dc.Pop();
     }
 }

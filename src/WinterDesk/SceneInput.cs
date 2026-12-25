@@ -8,22 +8,28 @@ using WinterDesk.Core;
 namespace WinterDesk;
 internal sealed partial class SceneView
 {
+    static readonly Lazy<DrawingGroup> SnowSplash=new(()=>Art.FreezeDrawing(dc=>{
+        var brush=Art.Ink(.94,.98,1,.9);
+        for(int i=0;i<12;i++){double a=i*Math.PI/6,d=8+i%4*4;Art.Circle(dc,Math.Cos(a)*d,Math.Sin(a)*d,4+i%3,brush);}
+    }));
     void RenderEffect(DrawingContext dc,SceneEffect e){
         if(e.Gift){
             double fade=Math.Clamp(1-e.Age/2.3,0,1);
+            dc.PushOpacity(fade);
             for(int i=0;i<12;i++){
                 double a=i*Math.PI/6,travel=Settings.ReducedMotion?22:14+e.Age*(30+i%3*12);
-                dc.PushOpacity(fade);Art.Star(dc,e.End.X+Math.Cos(a)*travel,e.End.Y+Math.Sin(a)*travel-e.Age*16,6+i%3,Art.Paint((OrnamentColor)(i%5)));dc.Pop();
+                Art.Star(dc,e.End.X+Math.Cos(a)*travel,e.End.Y+Math.Sin(a)*travel-(Settings.ReducedMotion?0:e.Age*16),6+i%3,(OrnamentColor)(i%5));
             }
+            dc.Pop();
         }else{
             double t=Settings.ReducedMotion?1:Math.Clamp(e.Age/.45,0,1);
             if(t<1){var p=e.Start+(e.End-e.Start)*t+new Vector(0,-Math.Sin(t*Math.PI)*130);Art.Circle(dc,p.X,p.Y,10,Brushes.White);return;}
             dc.PushOpacity(Math.Clamp((4.6-e.Age)/2.0,0,1));
-            for(int i=0;i<12;i++){double a=i*Math.PI/6,d=8+i%4*4;Art.Circle(dc,e.End.X+Math.Cos(a)*d,e.End.Y+Math.Sin(a)*d,4+i%3,Art.Ink(.94,.98,1,.9));}
+            dc.PushTransform(new TranslateTransform(e.End.X,e.End.Y));dc.DrawDrawing(SnowSplash.Value);dc.Pop();
             dc.Pop();
         }
     }
-    void AddEffect(Point p,bool gift){if(effects.Count>=28)effects.RemoveAt(0);effects.Add(new(new Point(p.X,ActualHeight-12),p,0,gift));InvalidateVisual();}
+    internal void AddEffect(Point p,bool gift){if(effects.Count>=28)effects.RemoveAt(0);effects.Add(new(new Point(p.X,ActualHeight-12),p,0,gift));InvalidateVisual();}
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e){
         base.OnMouseLeftButtonDown(e);if(Mode==DeskMode.Atmosphere)return;e.Handled=true;Focus();var p=e.GetPosition(this);
         if(Mode==DeskMode.Play){

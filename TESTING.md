@@ -20,3 +20,11 @@
 - [ ] Monitor tests: single + dual displays, mixed DPI, portrait/landscape, left-of-primary (negative origin), main/all switching, different composition on each, display removal during editing, replug preserving decoration, change primary and taskbar.
 - [ ] Run long idle, suspend/restart, multiple sessions, performance in Task Manager; use Win10 and Win11 separately.
 - [ ] Build/install/update/uninstall actual installed copy using provided scripts. Verify no admin, unrelated process and personal data untouched. Startup off by default; enabling is opt-in and works.
+
+## 0.1.1 regression verification
+
+- [x] User ran 0.1.0 on Windows; core gameplay worked, with five polish issues reported.
+- [x] x64 self-contained 0.1.1 publish in a separate directory; model, scene/greeting/deer and settings-panel smoke tests all passed.
+- [x] Stable visual tree, dependent controls, scroll offset and active tab/tool, without visible windows or live user settings.
+- [x] Synthetic WPF CPU command recording (36 frames, 28 effects): baseline 1.28 ms and 725,473 bytes/frame vs optimized 0.62 ms and 142,763 bytes/frame; no real desktop/GPU FPS claim.
+- [ ] Real 0.1.1 acceptance: smooth stars/snowballs; greeting drawn as lights; stationary deer faces center; minimize/close to tray and reopen; settings scroll/controls do not jump; test multi-display.

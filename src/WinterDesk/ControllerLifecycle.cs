@@ -49,6 +49,6 @@ internal sealed partial class Controller
         if(disposed)return;disposed=true;timer.Stop();Stop(false);CloseGreeting();
         SystemEvents.DisplaySettingsChanged-=DisplayChanged;SystemEvents.SessionSwitch-=SessionChanged;SystemEvents.PowerModeChanged-=PowerChanged;
         foreach(var d in deer.Values)d.Close();deer.Clear();foreach(var w in layers.Values)w.Close();layers.Clear();
-        tray.Visible=false;tray.Dispose();icon.Dispose();Persist();
+        tray.Visible=false;tray.Dispose();trayMenu.Dispose();icon.Dispose();Persist();
     }
 }

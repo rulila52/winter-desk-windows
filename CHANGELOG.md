@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 25.12.2026 (Windows source preview)
+
+- Optimized effects; added a frame-free garland greeting and corrected deer direction.
+- Stabilized settings and improved tray behavior.
+
 ## 0.1.0 — 25.12.2026 (Windows source preview)
 
 - Ported the Winter Desk macOS design to native C# / WPF for Windows.

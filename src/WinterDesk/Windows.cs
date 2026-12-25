@@ -52,9 +52,10 @@ internal class FloatingWindow : Window
         IsHitTestVisible=false;Focusable=false;WindowStartupLocation=WindowStartupLocation.Manual;
         Width=100;Height=100;Content=content;Title="Winter Desk passive effect";
         SourceInitialized+=(_,_)=>{Native.SetPassive(this,true);Native.Place(this,target,true);};
+        DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible)Native.Place(this,target,true);}));
     }
     public void Create(){Show();Native.SetPassive(this,true);Native.Place(this,target,true);}
-    public void Place(Drawing.Rectangle area){target=area;Native.Place(this,area,true);}
+    public void Place(Drawing.Rectangle area){if(target==area)return;target=area;Native.Place(this,area,true);}
 }
 internal sealed class DeerView:FrameworkElement
 {
@@ -79,26 +80,22 @@ internal sealed class AboveDeer
         int w=Math.Min(area.Width,Math.Clamp(area.Height/6,110,180)),h=Math.Min(area.Height,(int)(w*.80));
         int d=Math.Max(0,area.Width-w),x;
         double travel=Math.Max(1,d/45d),p=elapsed%(2*travel+3);
-        bool forward=p<travel+1.5;view.FacingRight=reduce||forward;
+        bool forward=p<travel+1.5;
         double f=reduce?1:forward?Math.Clamp(p/travel,0,1):1-Math.Clamp((p-travel-1.5)/travel,0,1);
-        x=area.Left+(int)(d*f);return new(x,area.Bottom-h-4,w,h);
+        x=area.Left+(int)(d*f);view.FacingRight=reduce?Art.FacesCenter(x+w/2d,area.Left+area.Width/2d):forward;return new(x,area.Bottom-h-4,w,h);
     }
     public void SetArea(Drawing.Rectangle r){area=r;}
     public void Tick(double dt,bool reduce){
-        if(!reduce)elapsed+=dt;view.Phase=reduce?0:elapsed*8;view.InvalidateVisual();window.Place(Rect(reduce));
+        if(!reduce)elapsed+=dt;double oldPhase=view.Phase;bool oldFacing=view.FacingRight;
+        view.Phase=reduce?0:elapsed*8;var rect=Rect(reduce);if(oldPhase!=view.Phase||oldFacing!=view.FacingRight)view.InvalidateVisual();window.Place(rect);
     }
     public void Close()=>window.Close();
 }
 internal static class GreetingWindow
 {
     public static FloatingWindow Open(Drawing.Rectangle work){
-        var gradient=new LinearGradientBrush(Color.FromRgb(10,32,55),Color.FromRgb(28,74,77),30);
-        var title=new TextBlock{Text="Merry Christmas!",FontSize=30,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,TextAlignment=TextAlignment.Center};
-        var sub=new TextBlock{Text="A little winter magic",FontSize=13,Foreground=Art.Ink(.8,.96,1),HorizontalAlignment=HorizontalAlignment.Center};
-        var stack=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={title,sub}};
-        var border=new Border{Background=gradient,CornerRadius=new CornerRadius(18),BorderBrush=Art.Ink(.65,.9,.91),BorderThickness=new Thickness(1),Padding=new Thickness(18),Child=stack};
-        int w=Math.Min(500,Math.Max(180,work.Width-24)),h=Math.Min(116,work.Height-4);
-        var window=new FloatingWindow(border,new Drawing.Rectangle(work.Left+(work.Width-w)/2,work.Top+(work.Height-h)/2,w,h));
+        int w=Math.Min(900,Math.Max(1,work.Width-24)),h=Math.Min(190,Math.Max(1,work.Height-8));
+        var window=new FloatingWindow(new GreetingView(),new Drawing.Rectangle(work.Left+(work.Width-w)/2,work.Top+(work.Height-h)/2,w,h));
         window.Create();return window;
     }
 }

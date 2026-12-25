@@ -21,7 +21,7 @@ Windows 11 x64 is the local build platform. The API target also accommodates Win
 - **Play**: throw snowballs, build snowmen by clicking close to the same point three times, or click presents to release stars. Clear transient effects without removing the snowmen.
 - **Finish**: Escape, switching to another app, display reconfiguration, closing the active mode via tray, or turning decorations off restores click-through. Active interaction is never saved.
 
-Tray left click opens the panel; right click offers Open, Finish, Toggle and Quit. Closing the panel keeps only the passive scene; opt-in Start with Windows is quiet and user-specific.
+The snowflake tray icon toggles the settings panel with a left click. Its menu opens or hides settings, finishes interaction, toggles decorations and quits. Closing or minimizing the panel keeps the passive scene running; choose Quit to exit. If Windows hides the icon, look under the notification-area overflow arrow. Opt-in Start with Windows is quiet and user-specific.
 
 ## Native window behavior and limits
 
@@ -39,4 +39,4 @@ Settings are stored under `%LOCALAPPDATA%\WinterDesk\settings.json`, with atomic
 
 ## Development
 
-`powershell -ExecutionPolicy Bypass -File .\test.ps1` runs pure model tests, creates a self-contained executable and performs an offscreen render in landscape, portrait and high resolution without creating desktop windows. The preview PNG appears at `out\preview.png`. See TESTING.md for manual acceptance. No binary release is published until the physical check passes.
+`powershell -ExecutionPolicy Bypass -File .\test.ps1` runs pure model tests, creates a self-contained executable and performs scene/greeting/deer and settings-panel offscreen tests without creating visible desktop windows. Use -OutputDirectory to test a separate output directory while keeping an older local build untouched. The preview PNG appears at `out\preview.png`. See TESTING.md for manual acceptance. No binary release is published until the physical check passes.

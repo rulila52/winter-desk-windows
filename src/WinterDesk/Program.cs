@@ -6,6 +6,7 @@ namespace WinterDesk;
 internal static class Program
 {
     [STAThread] public static void Main(string[] args){
+        if(args.Contains("--panel-smoke-test")){ControlPanelSmoke.Run();return;}
         if(args.Contains("--smoke-test")){SmokeTest.Run();return;}
         using var mutex=new Mutex(true,@"Local\WinterDesk.Windows.Instance",out bool primary);
         using var reopen=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\WinterDesk.Windows.Reopen");
