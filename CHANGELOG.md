@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.2.1 - 25.12.2026 (Windows source preview)
+## 0.2.1 - 25.12.2026
 
-- Split static and animated visuals into retained layers; move periodic monitor discovery off the animation dispatcher and improve frame timing without reducing particle counts.
+- Split static and animated visuals into retained layers; move periodic monitor discovery off the animation dispatcher and improve frame timing without reducing particle counts. Added a self-contained x64 release ZIP with install/update/uninstall scripts.
 
 ## 0.2.0 - 25.12.2026 (Windows source preview)
 

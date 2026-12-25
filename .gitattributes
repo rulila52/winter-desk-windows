@@ -3,3 +3,5 @@
 *.cs text eol=lf
 *.md text eol=lf
 *.ico binary
+
+*.cmd text eol=crlf

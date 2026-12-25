@@ -4,7 +4,7 @@ A tiny native Windows desktop winter playground, ported from the macOS Winter De
 
 ## Local trial (no installation)
 
-The first version is a source preview, not a released installer. Windows builds target .NET 10 LTS and are self-contained; a built executable does not need a separate .NET runtime.
+Windows builds target .NET 10 LTS and are self-contained. For a ready-to-install x64 release, download the ZIP from GitHub Releases, extract all files, and double-click Install.cmd. Quit the old preview from its tray first. No SDK or administrator rights are needed. Uninstall.cmd removes the installed app and its shortcut, keeping personal decorations. The binary is unsigned and Windows may display a publisher warning.
 
 1. Open a terminal in the project directory.
 2. Install a **local** SDK if you do not already have .NET 10 SDK: `powershell -ExecutionPolicy Bypass -File .\setup-sdk.ps1`. No system SDK is modified.
@@ -39,4 +39,4 @@ Settings are stored under `%LOCALAPPDATA%\WinterDesk\settings.json`, with atomic
 
 ## Development
 
-`powershell -ExecutionPolicy Bypass -File .\test.ps1` runs pure model tests, creates a self-contained executable and performs scene/greeting/deer and settings-panel offscreen tests without creating visible desktop windows. Use -OutputDirectory to test a separate output directory while keeping an older local build untouched. The preview PNG appears at `out\preview.png`. See TESTING.md for manual acceptance. No binary release is published until the physical check passes.
+`powershell -ExecutionPolicy Bypass -File .\test.ps1` runs pure model tests, creates a self-contained executable and performs scene/greeting/deer and settings-panel offscreen tests without creating visible desktop windows. Use -OutputDirectory to test a separate output directory while keeping an older local build untouched. The preview PNG appears at `out\preview.png`. See TESTING.md for manual acceptance. Run `powershell -File .\release.ps1` to build, test, package and verify a clean versioned x64 ZIP (including an isolated install/update/uninstall test). Physical Windows 11 acceptance confirmed the visual effects, with occasional remaining stutter; Windows 10 and ARM64 physical testing still pending.
