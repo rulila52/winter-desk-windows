@@ -1,0 +1,39 @@
+# Hardware compositor POC — not a release
+
+Separate worktree from accepted 0.2.2. WPF 0.2.3 failed physical acceptance (slow tray/context menu, loading cursor in settings, low snow/effect FPS), so do not ship it. The stable app and settings are unchanged. This proof uses genuine hardware D3D11 (no WARP fallback), Direct2D, a premultiplied-alpha DXGI flip composition swap chain and DirectComposition (WS_EX_NOREDIRECTIONBITMAP, not WPF layered windows), independent render threads and a separate WinForms UI message loop. Default snow is a retained 8x8 sprite shared by native compositor animations. Test artwork is not the final scene.
+
+Build with a .NET 10 SDK:
+    dotnet publish experiments/WinterDesk.GpuProbe/WinterDesk.GpuProbe.csproj -c Release -r win-x64 --self-contained true -o out/gpu-probe
+
+Hidden tests, 4.5s, no desktop windows or real settings:
+    .\out\gpu-probe\WinterDesk.GpuProbe.exe --dual
+    .\out\gpu-probe\WinterDesk.GpuProbe.exe --dual --draw-snow
+    .\out\gpu-probe\WinterDesk.GpuProbe.exe --dual --retained-only --scenario
+
+Explicit physical preview (quit normal Winter Desk first):
+    .\out\gpu-probe\WinterDesk.GpuProbe.exe --preview
+    .\out\gpu-probe\WinterDesk.GpuProbe.exe --preview --retained-only
+    .\out\gpu-probe\WinterDesk.GpuProbe.exe --preview --draw-snow --dual
+
+Open the test menu, move the settings panel, adjust density/pause, then Finish/save diagnostics. These ordinary small test windows are not a desktop layer; do not infer correct cross-process click-through from this. The visible branch uses the frame-latency waitable swap chain and Present(1). The log is "%TEMP%\winter-desk-gpu-probe.txt". GPU submission and UI callback stats do not equal actual DWM presentation FPS.
+
+## Results
+
+Win11 x64 Intel(R) Graphics D3D feature 11_1. Genuine hardware device and actual GPU pixel readback passed in dual 1920x1080 and 1080x1920 surfaces. Hidden high-resolution pacing averaged 16.67ms and p95 17.07-17.13ms with retained snow, CPU draw+submit p95 0.27ms per surface, posted UI queue delay p95 0.45ms. Dynamic snow p95 draw+submit 0.54-0.60ms, UI queue p95 0.40ms. Retained-only scenario submitted one frame, each changed scene four times (density, pause, resume). That scenario had UI queue p95 128ms under concurrent machine activity; repeat attempts interrupted by transient Windows access-violation startup failures also seen with other processes. No DWM physical presentation samples in hidden runs. No visible run by automation.
+
+## Migration and acceptance
+
+1. Preserve WinterDesk.Core settings, normalized geometry, display identities, saves and migration. Introduce a renderer/scene host adapter so stable WPF remains a reversible fallback and GPU is opt-in. Snapshot per-display immutable scene inputs on the controller; bounded latest-state mailbox, no synchronous waits from settings UI to renderer. On startup and monitor/device change pick corresponding adapter; recreate only affected target on resize/DPI/device loss.
+2. Keep UI/settings and tray out of rendering loop. Prefer compositor animations for snowfall, light pulse and deer transforms; render static tree/decor/gifts/snowmen once per edit and rebuild only when dirty. Dynamic snowballs/gift splashes can use a small GPU update surface or a waitable flip chain. Windows.UI.Composition is the modern Win10+ API Microsoft recommends; DirectComposition proof establishes viability. No layered-window readback in hot path.
+3. Extract interaction/geometry state from SceneView. Reuse shared model behavior for ornament bounds, stroke fitting, drag, snap, erase, snowman stages, gift hit targets. Overlays must remain click-through in passive mode and never activate, with explicit selected-monitor editing and Play input only. Test cross-process mouse and foreground behavior with real desktop/ordinary apps. No global input hooks, Explorer mutation, shell injection or wallpaper/file changes.
+4. Preserve above-window deer/greeting independently; optional topmost visual never blocks input, works across virtual desktops. Match Reduced motion (static deer faces center; snow off; steady lights/Off unaffected), backdrop visibility; keep duration/cadence and no persistent interaction. Profile mixed-refresh monitors separately; do not let an occluded/slower target block other displays.
+5. Tests before production: legacy save roundtrip and reset/undo; tree scale/move and branch boundary, drag/release/erase, multicolor/tinsel and every light mode; greeting transparent corners/pixels, snowman stages, snowball trajectory/expiry and burst/clear; independent multi-display composition/monitor identity and reconnect. Verify mouse/pointer display panel, Escape/Alt+Tab/focus loss, hide/quit/tray startup, Windows 10/11 and x64/ARM64, mixed DPI/origins/portrait, monitor unplug/replug mid-edit, Win+D, suspend and device loss. Run offscreen visual parity snapshots and hardware pixel tests, then actual user acceptance of p95 frame timing and tray/menu responsiveness at identical density/composition. Public release only after acceptance; fallback remains available.
+
+References:
+- https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/using-the-visual-layer-with-win32
+- https://learn.microsoft.com/en-us/windows/win32/directcomp/architecture-and-components
+- https://learn.microsoft.com/en-us/windows/win32/directcomp/animation
+- https://learn.microsoft.com/en-us/windows/win32/directcomp/composition-surface
+- https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/dxgi-flip-model
+- https://learn.microsoft.com/en-us/windows/uwp/gaming/reduce-latency-with-dxgi-1-3-swap-chains
+- https://github.com/amerkoleci/Vortice.Windows
