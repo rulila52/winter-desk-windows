@@ -39,6 +39,9 @@
 - [x] Synthetic CPU command recording: forced full refresh 1.16 ms, 232562 B/frame vs retained 0.27 ms, 98205 B/frame; static refreshes 36 to 0. Not a real GPU/FPS measurement.
 - [x] Artem physically tested 0.2.1: fewer jolts, visual quality accepted; occasional stutter remains as known limitation. Further GPU diagnostics and real mixed-display/Windows 10/ARM64 verification are follow-ups.
 
-## Unreleased feedback acceptance
+## 0.2.2 feedback acceptance
 
 Windows model, build, offscreen render benchmark and panel smoke passed. Verify on physical hardware with two monitors including mixed DPI: tray click and external reopen center on pointer monitor and select enabled scene; stop preserves selected screen. Compare snow, gifts, stars and deer with old build; CPU recording benchmark is not compositor FPS proof.
+
+
+Artem tested the Windows preview and reported a modest improvement, with remaining stutter. Approved releasing this patch; detailed DWM/transparent-overlay profiling remains a follow-up. Physical mixed-DPI multi-monitor, Windows 10 and ARM64 acceptance remain open.

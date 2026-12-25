@@ -21,7 +21,7 @@ Windows 11 x64 is the local build platform. The API target also accommodates Win
 - **Play**: throw snowballs, build snowmen by clicking close to the same point three times, or click presents to release stars. Clear transient effects without removing the snowmen.
 - **Finish**: Escape, switching to another app, display reconfiguration, closing the active mode via tray, or turning decorations off restores click-through. Active interaction is never saved.
 
-The snowflake tray icon toggles the settings panel with a left click. Its menu opens or hides settings, finishes interaction, toggles decorations and quits. Closing or minimizing the panel keeps the passive scene running; choose Quit to exit. If Windows hides the icon, look under the notification-area overflow arrow. Opt-in Start with Windows is quiet and user-specific.
+The snowflake tray icon toggles the settings panel with a left click. Reopening on a different display moves the panel to the pointer display and selects that scene when enabled. Its menu opens or hides settings, finishes interaction, toggles decorations and quits. Closing or minimizing the panel keeps the passive scene running; choose Quit to exit. If Windows hides the icon, look under the notification-area overflow arrow. Opt-in Start with Windows is quiet and user-specific.
 
 ## Native window behavior and limits
 
