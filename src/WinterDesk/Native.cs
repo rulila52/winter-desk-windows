@@ -21,6 +21,14 @@ internal static class Native
     [DllImport("user32.dll",EntryPoint="SetWindowLongW",SetLastError=true)]static extern int SetLong32(IntPtr w,int i,int v);
     [DllImport("user32.dll",SetLastError=true)]static extern bool SetWindowPos(IntPtr w,IntPtr after,int x,int y,int cx,int cy,uint flags);
     [DllImport("user32.dll")]internal static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out RECT r);
+    [StructLayout(LayoutKind.Sequential)]struct RECT {public int Left,Top,Right,Bottom;}
+    public static void CenterPanel(Window window,Drawing.Rectangle area){
+        var h=new WindowInteropHelper(window).EnsureHandle();
+        if(h==IntPtr.Zero||!GetWindowRect(h,out var r))return;
+        int w=Math.Min(area.Width,Math.Max(1,r.Right-r.Left)),height=Math.Min(area.Height,Math.Max(1,r.Bottom-r.Top));
+        SetWindowPos(h,IntPtr.Zero,area.Left+(area.Width-w)/2,area.Top+(area.Height-height)/2,w,height,0x4|0x10|0x200);
+    }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool EnumDisplayDevices(string? device,uint index,ref DisplayDevice data,uint flags);
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
     struct DisplayDevice{
@@ -50,6 +58,7 @@ internal static class Native
         var h=Handle(w);if(h==IntPtr.Zero)return;
         SetWindowPos(h,above?Topmost:Bottom,r.X,r.Y,Math.Max(1,r.Width),Math.Max(1,r.Height),PassiveFlags);
     }
+    public static void MoveFloating(Window w,Drawing.Rectangle r){var h=Handle(w);if(h!=IntPtr.Zero)SetWindowPos(h,IntPtr.Zero,r.X,r.Y,Math.Max(1,r.Width),Math.Max(1,r.Height),PassiveFlags|0x4);}
     public static void BottomIfPassive(Window w){var h=Handle(w);if(h!=IntPtr.Zero)SetWindowPos(h,Bottom,0,0,0,0,PositionFlags);}
     internal sealed record Monitor(DisplayIdentity Identity,Drawing.Rectangle Bounds,Drawing.Rectangle Work);
     public static IReadOnlyList<Monitor> Screens(){

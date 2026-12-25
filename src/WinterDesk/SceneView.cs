@@ -22,7 +22,8 @@ internal sealed partial class SceneView : FrameworkElement
     DrawingGroup? backdropDrawing;
     readonly DrawingVisual snowLayer=new(),treeLayer=new(),garlandLayer=new(),decorLayer=new(),deerLayer=new(),effectLayer=new(),hudLayer=new();
     readonly VisualCollection visualLayers;
-    double lastLightRedraw;
+    double lastLightRedraw, lastSnowRedraw;
+    internal int SnowRedrawCount {get;private set;}
     internal int StaticRedrawCount {get;private set;}
     protected override int VisualChildrenCount=>visualLayers?.Count??0;
     protected override Visual GetVisualChild(int index)=>visualLayers[index];
@@ -56,7 +57,9 @@ internal sealed partial class SceneView : FrameworkElement
             while(flakes.Count<count)flakes.Add(new(random.NextDouble(),random.NextDouble(),.035+random.NextDouble()*.09,.6+random.NextDouble()*2.2,random.NextDouble()*.02-.01));
             if(flakes.Count>count)flakes.RemoveRange(count,flakes.Count-count);
             for(int i=0;i<flakes.Count;i++){var f=flakes[i];flakes[i]=f with{X=(f.X+f.Drift*dt+1)%1,Y=(f.Y+f.Speed*dt)%1};}
-            snowChanged=true;
+            // Snow changes across the complete transparent surface. Record fewer frames
+            // while retaining elapsed-time movement and higher-rate foreground effects.
+            if(time-lastSnowRedraw>=.065){snowChanged=true;lastSnowRedraw=time;}
         }else if(flakes.Count>0){flakes.Clear();snowChanged=true;}
         for(int i=effects.Count-1;i>=0;i--){var e=effects[i];if(e.Age+dt>(e.Gift?2.3:4.6))effects.RemoveAt(i);else effects[i]=e with{Age=e.Age+dt};}
         bool deerChanged=!Settings.ReducedMotion&&Settings.WanderingReindeer&&!Settings.ReindeerAboveWindows;
@@ -102,6 +105,7 @@ internal sealed partial class SceneView : FrameworkElement
         var (x,b,s)=LayoutTree();dc.PushTransform(new MatrixTransform(s,0,0,-s,x,b));
     }
     void DrawSnowLayer(){
+        SnowRedrawCount++;
         using var dc=snowLayer.RenderOpen();
         foreach(var f in flakes)Art.Snowflake(dc,f.X*ActualWidth,f.Y*ActualHeight,f.Radius);
     }

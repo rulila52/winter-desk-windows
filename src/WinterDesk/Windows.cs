@@ -55,7 +55,7 @@ internal class FloatingWindow : Window
         DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible)Native.Place(this,target,true);}));
     }
     public void Create(){Show();Native.SetPassive(this,true);Native.Place(this,target,true);}
-    public void Place(Drawing.Rectangle area){if(target==area)return;target=area;Native.Place(this,area,true);}
+    public void Place(Drawing.Rectangle area){if(target==area)return;target=area;Native.MoveFloating(this,area);}
 }
 internal sealed class DeerView:FrameworkElement
 {

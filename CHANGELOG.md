@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Open settings on the monitor of the pointer when launched from the tray or reopened, selecting that scene when enabled; preserve selection when finishing interaction.
+- Lower animation dispatcher priority, limit snow-layer redraws while maintaining elapsed-time motion, and avoid reordering the floating reindeer window on every movement.
+
 ## 0.2.1 - 25.12.2026
 
 - Split static and animated visuals into retained layers; move periodic monitor discovery off the animation dispatcher and improve frame timing without reducing particle counts. Added a self-contained x64 release ZIP with install/update/uninstall scripts.

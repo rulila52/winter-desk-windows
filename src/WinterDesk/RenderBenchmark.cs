@@ -24,10 +24,11 @@ internal static class RenderBenchmark
         void Frame(){scene.Advance(.033);if(forceFullRefresh)Redraw();}
         for(int i=0;i<18;i++)Frame(); // reach snow impacts; populate retained resources
         const int frames=36;
-        int redraws=scene.StaticRedrawCount;
+        int redraws=scene.StaticRedrawCount,snowRedraws=scene.SnowRedrawCount;
         long before=GC.GetAllocatedBytesForCurrentThread();var watch=Stopwatch.StartNew();
         for(int i=0;i<frames;i++)Frame();
         watch.Stop();long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
+        if(!forceFullRefresh&&scene.SnowRedrawCount-snowRedraws>=frames)throw new Exception("Snow redraw cadence was not reduced");
         return(watch.Elapsed.TotalMilliseconds/frames,allocated/frames,scene.StaticRedrawCount-redraws);
     }
     public static string Run(){

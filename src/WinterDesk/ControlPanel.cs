@@ -21,7 +21,7 @@ internal sealed partial class ControlPanel : Window
     static readonly Brush Navy=Art.Ink(.045,.15,.23),Teal=Art.Ink(.10,.43,.45),Ink=Art.Ink(.11,.19,.25),Muted=Art.Ink(.35,.42,.45);
     public ControlPanel(Controller controller){
         c=controller;Title="Winter Desk";Width=460;Height=690;MinWidth=380;MinHeight=450;
-        WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Art.Ink(.96,.98,.98);
+        WindowStartupLocation=WindowStartupLocation.Manual;Background=Art.Ink(.96,.98,.98);
         FontFamily=new FontFamily("Segoe UI");FontSize=14;ShowInTaskbar=true;ResizeMode=ResizeMode.CanResize;
         Closing+=(_,e)=>{if(!c.IsShuttingDown){e.Cancel=true;Hide();}};
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&!c.IsShuttingDown){Hide();WindowState=WindowState.Normal;}};

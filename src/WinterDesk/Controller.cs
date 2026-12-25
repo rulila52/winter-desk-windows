@@ -59,13 +59,27 @@ internal sealed partial class Controller : IDisposable
         };
         tray.ContextMenuStrip=trayMenu;
         tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)TogglePanel();};
-        timer=new DispatcherTimer(DispatcherPriority.Input){Interval=TimeSpan.FromMilliseconds(33)};timer.Tick+=Tick;
+        // Scene animation is lower priority than input; a late tick never queues catch-up frames.
+        timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(40)};timer.Tick+=Tick;
         SystemEvents.DisplaySettingsChanged+=DisplayChanged;SystemEvents.SessionSwitch+=SessionChanged;SystemEvents.PowerModeChanged+=PowerChanged;
     }
     public void Start(bool showPanel){Reconcile(true);tray.Visible=true;ScheduleGreeting();timer.Start();if(showPanel)ShowPanel();}
-    void TogglePanel(){if(disposed)return;if(panel?.IsVisible==true)panel.Hide();else ShowPanel();}
+    void TogglePanel(){if(disposed)return;if(panel?.IsVisible==true&&Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(panel).Handle).DeviceName==Forms.Screen.FromPoint(Forms.Cursor.Position).DeviceName)panel.Hide();else ShowPanel();}
     internal ControlPanel EnsurePanel(){if(panel==null){panel=new(this);panel.Closed+=(_,_)=>panel=null;}return panel;}
-    public void ShowPanel(){if(disposed)return;Stop(false);var settings=EnsurePanel();settings.Refresh();if(!settings.IsVisible)settings.Show();if(settings.WindowState==WindowState.Minimized)settings.WindowState=WindowState.Normal;settings.Activate();}
+    public void ShowPanel()=>ShowPanel(true);
+    void ShowPanel(bool fromPointer){
+        if(disposed)return;Stop(false);var settings=EnsurePanel();
+        Native.Monitor? target=null;
+        if(fromPointer){
+            var point=Forms.Cursor.Position;
+            target=monitors.FirstOrDefault(m=>m.Bounds.Contains(point))??monitors.FirstOrDefault();
+            if(target!=null&&EnabledMonitors.Any(m=>m.Identity.Key==target.Identity.Key))SelectDisplay(target.Identity.Key);
+        }
+        settings.Refresh();if(settings.WindowState==WindowState.Minimized)settings.WindowState=WindowState.Normal;
+        if(target!=null)Native.CenterPanel(settings,target.Work);
+        if(!settings.IsVisible)settings.Show();settings.Activate();
+        if(target!=null){var work=target.Work;app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>{if(settings.IsVisible&&!disposed)Native.CenterPanel(settings,work);}));}
+    }
     public void SelectDisplay(string key){if(!EnabledMonitors.Any(m=>m.Identity.Key==key))return;Stop(false);selected=key;Settings.PreferredDisplay=key;Persist();panel?.Refresh();}
     public void SetScope(DisplayScope scope){if(Settings.Scope==scope)return;Settings.Scope=scope;Reconcile(true);Persist();}
     public void Apply(){
@@ -96,6 +110,6 @@ internal sealed partial class Controller : IDisposable
     }
     public void Stop(bool showPanel){
         var old=interaction;interaction=null;if(old!=null){old.Finish();tray.Text="Winter Desk";}
-        if(showPanel&&!disposed)ShowPanel();
+        if(showPanel&&!disposed)ShowPanel(false);
     }
 }
