@@ -62,4 +62,38 @@ foreach(var (w,h) in new[]{(1920d,1080d),(1080d,1920d),(2560d,1440d),(640d,360d)
   var q=layout.PixelPoint(p);Check(layout.Normalized(q.X,q.Y).Distance(p)<1e-8,"Shared scene-coordinate roundtrip");
  }
 }
+var gesture=new SceneInteraction();
+var edit=new DeskComposition{Tree=new(.3,.08)};
+SceneLayout EditLayout()=>SceneLayout.Calculate(1920,1080,edit.Tree,edit.Scale);
+SceneGesture Press(DeskMode mode,DeskTool tool,DeskPoint point,bool presents=true){
+ var l=EditLayout();var xy=l.TreePixel(point);return gesture.Press(edit,l,mode,tool,OrnamentColor.Gold,presents,xy.X,xy.Y);
+}
+void Drag(DeskPoint p){var l=EditLayout();var xy=l.TreePixel(p);gesture.Drag(edit,l,xy.X,xy.Y);}
+Check(!Press(DeskMode.Atmosphere,DeskTool.Ornament,new(.5,.4)).Persist&&edit.Ornaments.Count==0,"Passive mode never edits");
+Check(!Press(DeskMode.Decorate,DeskTool.Ornament,new(.02,.95)).Persist,"Outside branch rejected");
+Check(Press(DeskMode.Decorate,DeskTool.Ornament,new(.5,.4)).Persist&&edit.Ornaments.Count==1,"Shared ornament placement");
+Check(Press(DeskMode.Decorate,DeskTool.Ornament,new(.5,.4)).Capture,"Existing ornament drag selected");
+Drag(new(.52,.4));Drag(new(.01,.99));
+Check(gesture.Finish(edit,DeskTool.Ornament,OrnamentColor.Gold,false)&&!gesture.Active&&edit.Ornaments[0].Point.Distance(new(.52,.4))<1e-8,"Drag remains on branch and release resets");
+Check(Press(DeskMode.Decorate,DeskTool.Star,new(.5,.4)).Persist&&edit.Ornaments.Single(o=>o.Star).Point==TreeGeometry.StarPoint,"Shared star snap");
+Check(Press(DeskMode.Decorate,DeskTool.Lights,new(.45,.4)).Capture,"Start garland");
+Drag(new(.55,.4));Drag(new(.99,.99));Drag(new(.56,.4));
+Check(gesture.Stroke.Count==2&&gesture.Finish(edit,DeskTool.Lights,OrnamentColor.Gold,true)&&edit.Garlands.Single().Multicolor,"Stroke stops at branch boundary, multicolor preserved");
+Check(Press(DeskMode.Decorate,DeskTool.Tinsel,new(.45,.4)).Capture,"Start tinsel");
+Drag(new(.55,.4));
+Check(gesture.Finish(edit,DeskTool.Tinsel,OrnamentColor.Gold,true)&&edit.Garlands.Last().Tinsel&&!edit.Garlands.Last().Multicolor,"Tinsel ignores multicolor");
+Check(!Press(DeskMode.Decorate,DeskTool.MoveTree,new(.01,.95)).Capture,"Move must start on tree");
+Check(Press(DeskMode.Decorate,DeskTool.MoveTree,new(.5,.4)).Capture,"Capture tree");
+var beforeTree=edit.Tree;var oldLayout=EditLayout();var startPoint=oldLayout.TreePixel(new(.5,.4));
+gesture.Drag(edit,oldLayout,startPoint.X+50,startPoint.Y);
+Check(gesture.Finish(edit,DeskTool.MoveTree,OrnamentColor.Gold,false)&&edit.Tree.X>beforeTree.X,"Move tree uses scene coordinates");
+Check(Press(DeskMode.Play,DeskTool.Gifts,new(.5,.05),false).Effect==SceneEffectKind.None,"Disabled presents cannot burst");
+Check(Press(DeskMode.Play,DeskTool.Gifts,new(.5,.05)).Effect==SceneEffectKind.Gift,"Present hit target");
+Check(Press(DeskMode.Play,DeskTool.Gifts,new(.5,.9)).Effect==SceneEffectKind.None,"No burst outside presents");
+Check(Press(DeskMode.Play,DeskTool.Snowball,new(.99,.9)).Effect==SceneEffectKind.Snowball,"Play snowballs independent of tree");
+var snow=EditLayout().PixelPoint(new(.9,.2));
+for(int i=0;i<3;i++)Check(gesture.Press(edit,EditLayout(),DeskMode.Play,DeskTool.Snowman,OrnamentColor.Gold,true,snow.X,snow.Y).Persist,"Snowman persists");
+Check(edit.Snowmen.Single().Stage==3,"Shared snowman stages");
+Check(gesture.Press(edit,EditLayout(),DeskMode.Decorate,DeskTool.Erase,OrnamentColor.Gold,true,snow.X,snow.Y).Persist&&edit.Snowmen.Count==0,"Shared snowman erasure");
+Console.WriteLine("PASS: renderer-neutral input gestures, branch limits, drag/release, star/tinsel/multicolor, gift hit targets, snowball and snowman.");
 Console.WriteLine("PASS: model, branch geometry, ornaments, lights, snowman, bounded saves, stable displays, scope, reconnect, independent compositions, corrupt-file preservation.");

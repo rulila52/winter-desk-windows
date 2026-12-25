@@ -17,6 +17,7 @@ using Vortice.DirectComposition;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using Vortice;
+using WinterDesk.Core;
 using PixelFormat=Vortice.DCommon.PixelFormat;
 using D2Alpha=Vortice.DCommon.AlphaMode;
 using FeatureLevel=Vortice.Direct3D.FeatureLevel;
@@ -49,7 +50,13 @@ internal sealed class ProbeState
 {
     public volatile int Density=180;
     public volatile bool Moving=true;
-    public bool Retained,RetainedOnly,Scenario,WinterScene;
+        public bool Retained,RetainedOnly,Scenario,WinterScene;
+    public volatile bool Presents=true,Backdrop,ReducedMotion,Reindeer=true;
+    public volatile LightMode Lights=LightMode.Twinkle;
+    public DeskMode Mode=DeskMode.Play;
+    public DeskTool Tool=DeskTool.Snowball;
+    public OrnamentColor Color=OrnamentColor.Ruby;
+    public bool Multicolor;
 }
 internal sealed class SurfaceForm : Form
 {
@@ -69,6 +76,8 @@ internal sealed class ProbeContext : ApplicationContext
 {
     readonly List<SurfaceForm> surfaces=[];
     readonly List<RenderWorker> workers=[];
+    readonly List<ProbeSceneHost> sceneHosts=[];
+    ProbeSceneHost? selectedHost;
     readonly System.Windows.Forms.Timer heartbeat=new(){Interval=16};
     readonly Stopwatch clock=Stopwatch.StartNew();
     readonly List<double> uiGaps=[],queueDelays=[];
@@ -92,11 +101,15 @@ internal sealed class ProbeContext : ApplicationContext
         foreach(var b in bounds){
             var surface=new SurfaceForm(b);surfaces.Add(surface);
             var worker=new RenderWorker(surface.Handle,b.Width,b.Height,preview,settings,c.Token);workers.Add(worker);
-            if(preview){if(settings.WinterScene)surface.MouseDown+=(_,e)=>worker.AddEffect(e.X,e.Y,e.Button==MouseButtons.Right);surface.Show();}
+                        if(settings.WinterScene){
+                var host=new ProbeSceneHost(surface,worker,settings);sceneHosts.Add(host);
+                host.Selected=()=>selectedHost=host;selectedHost??=host;
+            }
+            if(preview)surface.Show();
         }
         if(preview){
-            panel=new Form{Text="Winter Desk GPU probe — not production",Width=440,Height=245,StartPosition=FormStartPosition.CenterScreen};
-            var lay=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(12)};
+            panel=new Form{Text="Winter Desk GPU probe — not production",Width=480,Height=settings.WinterScene?630:245,StartPosition=FormStartPosition.CenterScreen};
+            var lay=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(12)};
             var label=new Label{AutoSize=true,Text="Independent UI + GPU worker | move, resize and open menus"};
             var density=new TrackBar{Minimum=24,Maximum=280,Value=settings.Density,Width=360};
             density.ValueChanged+=(_,_)=>settings.Density=density.Value;
@@ -104,7 +117,43 @@ internal sealed class ProbeContext : ApplicationContext
             var menu=new ContextMenuStrip();menu.Items.Add("Test context menu");menu.Items.Add("Pause rendering",null,(_,_)=>moving.Checked=false);
             var button=new Button{Text="Open test menu",AutoSize=true};button.Click+=(_,_)=>menu.Show(button,new Point(0,button.Height));
             var quit=new Button{Text="Finish and save diagnostics",AutoSize=true};quit.Click+=(_,_)=>ExitThread();
-            lay.Controls.Add(label);lay.Controls.Add(density);lay.Controls.Add(moving);lay.Controls.Add(button);lay.Controls.Add(quit);
+            lay.Controls.Add(label);lay.Controls.Add(density);lay.Controls.Add(moving);lay.Controls.Add(button);
+            if(settings.WinterScene){
+                ComboBox Choices(string caption,Array values,object selected){
+                    lay.Controls.Add(new Label{Text=caption,AutoSize=true});
+                    var box=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=340};
+                    foreach(var item in values)box.Items.Add(item);
+                    box.SelectedItem=selected;lay.Controls.Add(box);return box;
+                }
+                var mode=Choices("Mode",Enum.GetValues<DeskMode>(),settings.Mode);
+                var tool=Choices("Tool",new[]{DeskTool.Snowball,DeskTool.Snowman,DeskTool.Gifts},settings.Tool);
+                var colors=Choices("Color",Enum.GetValues<OrnamentColor>(),settings.Color);
+                var lights=Choices("Lights",Enum.GetValues<LightMode>(),settings.Lights);
+                mode.SelectedValueChanged+=(_,_)=>{
+                    foreach(var h in sceneHosts)h.Finish();
+                    settings.Mode=(DeskMode)mode.SelectedItem!;
+                    tool.Items.Clear();
+                    var tools=settings.Mode==DeskMode.Decorate?new[]{DeskTool.Ornament,DeskTool.Lights,DeskTool.Tinsel,DeskTool.Star,DeskTool.MoveTree,DeskTool.Erase}:new[]{DeskTool.Snowball,DeskTool.Snowman,DeskTool.Gifts};
+                    foreach(var item in tools)tool.Items.Add(item);tool.SelectedIndex=0;
+                };
+                tool.SelectedValueChanged+=(_,_)=>{if(tool.SelectedItem is DeskTool chosen){foreach(var h in sceneHosts)h.Finish();settings.Tool=chosen;}};
+                colors.SelectedValueChanged+=(_,_)=>{foreach(var h in sceneHosts)h.Finish();settings.Color=(OrnamentColor)colors.SelectedItem!;};
+                lights.SelectedValueChanged+=(_,_)=>settings.Lights=(LightMode)lights.SelectedItem!;
+                void Check(string title,bool initial,Action<bool> apply){
+                    var cb=new CheckBox{Text=title,Checked=initial,AutoSize=true};cb.CheckedChanged+=(_,_)=>apply(cb.Checked);lay.Controls.Add(cb);
+                }
+                Check("Multicolor lights",false,v=>{foreach(var h in sceneHosts)h.Finish();settings.Multicolor=v;});
+                Check("Presents",settings.Presents,v=>{settings.Presents=v;foreach(var h in sceneHosts)h.Publish();});
+                Check("Winter backdrop",settings.Backdrop,v=>{settings.Backdrop=v;foreach(var h in sceneHosts)h.Publish();});
+                Check("Reindeer",settings.Reindeer,v=>settings.Reindeer=v);
+                Check("Reduce motion",settings.ReducedMotion,v=>settings.ReducedMotion=v);
+                var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Width=395};
+                void ActionButton(string title,Action<ProbeSceneHost> action){var b=new Button{Text=title,AutoSize=true};b.Click+=(_,_)=>{if(selectedHost is {} h)action(h);};actions.Controls.Add(b);}
+                ActionButton("Surprise",h=>h.Surprise());ActionButton("Undress",h=>h.Undress());
+                ActionButton("Reset",h=>h.Reset());ActionButton("Undo",h=>h.Undo());ActionButton("Clear effects",h=>h.ClearEffects());
+                lay.Controls.Add(actions);
+            }
+            lay.Controls.Add(quit);
             panel.Controls.Add(lay);panel.FormClosed+=(_,_)=>ExitThread();panel.Show();
         }
         heartbeat.Tick+=(_,_)=>{
@@ -112,7 +161,7 @@ internal sealed class ProbeContext : ApplicationContext
             if(last>0&&uiGaps.Count<30000)uiGaps.Add(now-last);
             last=now;
             if(!preview&&settings.Scenario){
-                if(scenarioStep==0&&now>=1000){settings.Density=280;scenarioStep++;}
+                if(scenarioStep==0&&now>=1000){settings.Density=280;if(settings.WinterScene)sceneHosts[0].Surprise();scenarioStep++;}
                 else if(scenarioStep==1&&now>=2000){settings.Moving=false;scenarioStep++;}
                 else if(scenarioStep==2&&now>=3000){settings.Density=180;settings.Moving=true;scenarioStep++;}
             }
@@ -152,6 +201,8 @@ internal sealed class RenderWorker
     readonly nint hwnd;readonly int width,height;readonly bool visible;readonly ProbeState state;readonly CancellationToken cancel;
     readonly ConcurrentQueue<(float X,float Y,bool Gift)> incoming=new();
     readonly List<(float X,float Y,bool Gift,double Start)> effects=[];
+    SceneRequest? pendingScene;
+    int clearEffects,sceneSubmissions,sceneAdoptions;
     readonly Thread thread;readonly List<double> intervals=[],costs=[],presentCosts=[];
     volatile bool failed;string? error;
     string adapter="not initialized";bool readbackPassed;int frames,occluded,statsSamples,retainedVisuals,retainedCommits,assetUploads;uint firstPresent,lastPresent,firstRefresh,lastRefresh;
@@ -162,9 +213,9 @@ internal sealed class RenderWorker
         thread=new Thread(Run){Name="Winter Desk GPU render worker",IsBackground=true};
         thread.SetApartmentState(state.WinterScene?ApartmentState.STA:ApartmentState.MTA);
     }
-    public void AddEffect(float x,float y,bool gift){if(incoming.Count<28)incoming.Enqueue((x,y,gift));} public void Start()=>thread.Start();
+    public void Publish(SceneRequest request)=>Interlocked.Exchange(ref pendingScene,request);public void ClearEffects()=>Interlocked.Exchange(ref clearEffects,1); public void AddEffect(float x,float y,bool gift){if(incoming.Count<28)incoming.Enqueue((x,y,gift));} public void Start()=>thread.Start();
     public void Join(){if(!thread.Join(TimeSpan.FromSeconds(8))){error="Render worker did not stop in 8 seconds";failed=true;}}
-    public string Report()=> $"{width}x{height} | adapter {adapter} | GPU pixel readback={readbackPassed}, accepted Present calls={frames}, retained snow visuals={retainedVisuals}, retained scene updates={retainedCommits}, original assets uploaded={assetUploads}, occluded={occluded}, statistics samples={statsSamples}, present counter delta={lastPresent-firstPresent}, refresh delta={lastRefresh-firstRefresh}\n  frame intervals {Stats.Summary(intervals)} | draw+submit {Stats.Summary(costs)} | Present wait {Stats.Summary(presentCosts)}"+(error==null?"":"\n  ERROR: "+error);
+    public string Report()=> $"{width}x{height} | adapter {adapter} | GPU pixel readback={readbackPassed}, accepted Present calls={frames}, retained snow visuals={retainedVisuals}, retained scene updates={retainedCommits}, original assets uploaded={assetUploads}, static requests/adopted={sceneSubmissions}/{sceneAdoptions}, occluded={occluded}, statistics samples={statsSamples}, present counter delta={lastPresent-firstPresent}, refresh delta={lastRefresh-firstRefresh}\n  frame intervals {Stats.Summary(intervals)} | draw+submit {Stats.Summary(costs)} | Present wait {Stats.Summary(presentCosts)}"+(error==null?"":"\n  ERROR: "+error);
     void Run()
     {
         try{
@@ -173,7 +224,7 @@ internal sealed class RenderWorker
                 if(!readbackPassed)throw new Exception("GPU pixel readback was not verified");
                 if(state.RetainedOnly&&frames!=1)throw new Exception("Retained-only mode must not submit per-frame swap chain draws");
                 if(!state.RetainedOnly&&frames<120)throw new Exception("Unexpectedly low number of GPU submissions");
-                if(state.Retained&&state.Scenario&&(retainedCommits<4||retainedVisuals!=180))throw new Exception("Retained density/pause/resume scenario failed");
+                if(state.WinterScene&&sceneSubmissions>0&&sceneAdoptions==0)throw new Exception("No completed static edits adopted");if(state.Retained&&state.Scenario&&(retainedCommits<4||retainedVisuals!=180))throw new Exception("Retained density/pause/resume scenario failed");
             }
         }catch(Exception e){error=e.ToString();failed=true;}
     }
@@ -219,7 +270,8 @@ internal sealed class RenderWorker
         using var buffer=chain.GetBuffer<IDXGISurface>(0);
         using var bitmap=draw.CreateBitmapFromDxgiSurface(buffer,new BitmapProperties1(new PixelFormat(Format.B8G8R8A8_UNorm,D2Alpha.Premultiplied),96,96,BitmapOptions.Target|BitmapOptions.CannotDraw));
         draw.Target=bitmap;
-        using var assets=state.WinterScene?new OriginalSceneAssets(draw,width,height):null;assetUploads=assets?.AssetUploads??0;
+                using var assets=state.WinterScene?new OriginalSceneAssets(draw,width,height,new SceneRequest(OriginalSceneAssets.Sample(),state.Presents,state.Backdrop)):null;
+        using var baker=state.WinterScene?new SceneAssetBaker(width,height):null;assetUploads=assets?.AssetUploads??0;
         using var snow=draw.CreateSolidColorBrush(new Color4(.94f,.99f,1,.75f));
         using var gold=draw.CreateSolidColorBrush(new Color4(1,.75f,.2f,.9f));
         using var green=draw.CreateSolidColorBrush(new Color4(.06f,.34f,.18f,.9f));
@@ -232,7 +284,7 @@ internal sealed class RenderWorker
                 if(cancel.WaitHandle.WaitOne(50))break;
                 double stamp=watch.Elapsed.TotalSeconds;
                 if(state.Moving)sceneTime+=Math.Max(0,stamp-previous);previous=stamp;
-                if(retained?.Update(state.Density,state.Moving,sceneTime)==true)retainedCommits++;
+                if(retained?.Update(state.ReducedMotion?0:state.Density,state.Moving&&!state.ReducedMotion,sceneTime)==true)retainedCommits++;
                 retainedVisuals=retained?.Count??0;
                 continue;
             }
@@ -247,11 +299,15 @@ internal sealed class RenderWorker
             double now=watch.Elapsed.TotalSeconds;
             if(frames>0&&intervals.Count<30000)intervals.Add((now-previous)*1000);
             if(state.Moving)sceneTime+=Math.Clamp(now-previous,0,.25);previous=now;
-            if(retained?.Update(state.Density,state.Moving,sceneTime)==true)retainedCommits++;
+            if(retained?.Update(state.ReducedMotion?0:state.Density,state.Moving&&!state.ReducedMotion,sceneTime)==true)retainedCommits++;
             retainedVisuals=retained?.Count??0;
             long start=Stopwatch.GetTimestamp();
+            if(baker!=null){
+                if(Interlocked.Exchange(ref pendingScene,null) is {} request){baker.Submit(request);sceneSubmissions++;}
+                if(baker.Take() is {} baked){assets!.Adopt(baked);assetUploads=assets.AssetUploads;sceneAdoptions++;}
+            }
             draw.BeginDraw();draw.Clear(state.WinterScene?new Color4(0,0,0,0):new Color4(.04f,.10f,.20f,.30f));
-            int count=state.Retained?0:state.Density;
+            int count=state.Retained||state.ReducedMotion?0:state.Density;
             for(int i=0;i<count;i++){
                 var f=particles[i];float x=(float)((f.X+f.Drift*sceneTime%1+1)%1*width),y=(float)((f.Y+f.Speed*sceneTime)%1*height);
                 draw.FillEllipse(new Ellipse(new Vector2(x,y),f.Radius,f.Radius),snow);
@@ -259,11 +315,11 @@ internal sealed class RenderWorker
             // Representative foreground motion, not the final Winter Desk assets.
             float cx=width*.6f,cy=height*.5f;
             if(assets!=null){
-                assets.Draw(sceneTime,!state.Moving);
+                assets.Draw(sceneTime,!state.Moving||state.ReducedMotion,state.Lights,state.Reindeer);if(Interlocked.Exchange(ref clearEffects,0)!=0){effects.Clear();while(incoming.TryDequeue(out _)){} }
                 while(incoming.TryDequeue(out var e)){if(effects.Count>=28)effects.RemoveAt(0);effects.Add((e.X,e.Y,e.Gift,now));}
                 if(!visible&&frames%40==0){if(effects.Count>=28)effects.RemoveAt(0);effects.Add((width*.5f,height*.5f,frames%80==0,now));}
                 effects.RemoveAll(e=>now-e.Start>(e.Gift?2.3:4.6));
-                foreach(var e in effects)assets.DrawEffect(e.X,e.Y,now-e.Start,e.Gift,!state.Moving);
+                foreach(var e in effects)assets.DrawEffect(e.X,e.Y,now-e.Start,e.Gift,!state.Moving||state.ReducedMotion);
             }else if(!state.RetainedOnly)for(int i=0;i<36;i++){float phase=(float)(i*Math.PI/18+sceneTime*1.6);float r=25+i%5*11;draw.FillEllipse(new Ellipse(new Vector2(cx+MathF.Cos(phase)*r,cy+MathF.Sin(phase)*r),3,3),gold);}
             if(assets==null&&!state.RetainedOnly)draw.FillEllipse(new Ellipse(new Vector2(30+(float)(sceneTime*80%Math.Max(1,width-60)),height-30),24,14),green);
             draw.EndDraw().CheckError();

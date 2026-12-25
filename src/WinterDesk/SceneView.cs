@@ -12,10 +12,7 @@ internal sealed partial class SceneView : FrameworkElement
     readonly Random random=new();
     readonly List<Flake> flakes=[];
     readonly List<SceneEffect> effects=[];
-    readonly List<DeskPoint> stroke=[];
-    bool strokeEnded, movingTree;
-    int ornamentIndex=-1;
-    Vector offset;
+    readonly SceneInteraction gesture=new();
     double time;
     readonly Action changed;
     Size backdropSize;
@@ -34,7 +31,7 @@ internal sealed partial class SceneView : FrameworkElement
     public DeskTool Tool {get;private set;}
     public OrnamentColor Color {get;private set;}
     public bool Multicolor {get;private set;}
-    static readonly DeskPoint[] GiftPositions=[new(.23,.015),new(.50,.012),new(.78,.015)];
+    static readonly IReadOnlyList<DeskPoint> GiftPositions=SceneInteraction.GiftPositions;
     readonly record struct Flake(double X,double Y,double Speed,double Radius,double Drift);
     readonly record struct SceneEffect(Point Start,Point End,double Age,bool Gift);
     public SceneView(WinterSettings settings,DeskComposition composition,Action changed){
@@ -72,8 +69,6 @@ internal sealed partial class SceneView : FrameworkElement
     }
     SceneLayout Layout()=>SceneLayout.Calculate(ActualWidth,ActualHeight,Composition.Tree,Composition.Scale);
     (double Left,double Base,double Scale) LayoutTree(){var l=Layout();return(l.Left,l.Baseline,l.Scale);}
-    DeskPoint Normalized(Point p)=>Layout().Normalized(p.X,p.Y);
-    DeskPoint TreePoint(Point p)=>Layout().TreePoint(p.X,p.Y);
     Point ScenePoint(DeskPoint p){var q=Layout().PixelPoint(p);return new(q.X,q.Y);}
     void Save(){Composition.Sanitize();changed();InvalidateVisual();}
     // The WPF parent draws only the background and transparent interaction surface.
@@ -109,14 +104,14 @@ internal sealed partial class SceneView : FrameworkElement
     void DrawGarlandLayer(){
         using var dc=garlandLayer.RenderOpen();PushTree(dc);
         foreach(var g in Composition.Garlands)Art.Garland(dc,g,Settings.Lights,time,Settings.ReducedMotion);
-        if(stroke.Count>1)Art.Garland(dc,new Garland(stroke,Color,Tool==DeskTool.Tinsel,Multicolor),Settings.Lights,time,Settings.ReducedMotion,liveStroke:true);
+        if(gesture.Stroke.Count>1)Art.Garland(dc,new Garland([..gesture.Stroke],Color,Tool==DeskTool.Tinsel,Multicolor),Settings.Lights,time,Settings.ReducedMotion,liveStroke:true);
         dc.Pop();
     }
     void DrawDecorLayer(){
         using var dc=decorLayer.RenderOpen();
         PushTree(dc);
         foreach(var o in Composition.Ornaments)Art.Ornament(dc,o);
-        if(Settings.Presents)for(int i=0;i<GiftPositions.Length;i++){var p=Art.TreeLocal(GiftPositions[i]);Art.Gift(dc,p.X,p.Y,GiftColors[i]);}
+        if(Settings.Presents)for(int i=0;i<GiftPositions.Count;i++){var p=Art.TreeLocal(GiftPositions[i]);Art.Gift(dc,p.X,p.Y,GiftColors[i]);}
         dc.Pop();
         double w=ActualWidth,h=ActualHeight;
         foreach(var figure in Composition.Snowmen){

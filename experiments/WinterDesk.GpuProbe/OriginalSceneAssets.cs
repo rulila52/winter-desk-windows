@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,59 +11,73 @@ using Vortice.Direct2D1;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using WinterDesk.Core;
-using WPoint=System.Windows.Point;
-using WRect=System.Windows.Rect;
-using WSize=System.Windows.Size;
-using WBrush=System.Windows.Media.Brush;
 using DPixelFormat=Vortice.DCommon.PixelFormat;
 using DAlpha=Vortice.DCommon.AlphaMode;
 
 namespace WinterDesk.GpuProbe;
 
-// WPF is used only as an offscreen asset rasterizer for the existing artwork. It never
-// owns a desktop window or submits animation frames; all textures are uploaded once.
+internal sealed record BakedScene(byte[] Tree,byte[] Decor,SceneLayout Layout,(float X,float Y,OrnamentColor Color,int Index)[] Bulbs);
+internal sealed record SceneRequest(DeskComposition Composition,bool Presents,bool Backdrop);
+
+// WPF is used as an offscreen asset rasterizer for existing artwork only. It never owns
+// a desktop window or submits animation frames. Static edits are baked on a separate STA
+// worker and GPU textures swapped only when the latest full result is ready.
 internal sealed class OriginalSceneAssets : IDisposable
 {
     static readonly object AssetGate=new();
     readonly ID2D1DeviceContext dc;
-    readonly ID2D1Bitmap1 tree,decor;
+    ID2D1Bitmap1 tree=null!,decor=null!;
     readonly ID2D1Bitmap1[] deer=new ID2D1Bitmap1[61],stars=new ID2D1Bitmap1[5];
     readonly ID2D1SolidColorBrush color;
-    readonly (float x,float y,OrnamentColor col,int index)[] bulbs;
-    readonly SceneLayout layout;
+    (float X,float Y,OrnamentColor Color,int Index)[] bulbs=[];
+    SceneLayout layout;
     readonly int width,height;
-    readonly DeskComposition composition;
     public int AssetUploads{get;private set;}
-    public OriginalSceneAssets(ID2D1DeviceContext dc,int width,int height,bool backdrop=false)
-    {
-        this.dc=dc;this.width=width;this.height=height;
-        composition=DeskComposition.Festive();composition.Surprise(new Random(425));
+    public static DeskComposition Sample(){
+        var composition=DeskComposition.Festive();composition.Surprise(new Random(425));
         if(composition.Garlands.Count>0)composition.Garlands[0]=composition.Garlands[0] with{Multicolor=true};
-        // Actual layout and saved-data geometry are shared with the old scene.
-        layout=SceneLayout.Calculate(width,height,composition.Tree,composition.Scale);
-        color=dc.CreateSolidColorBrush(new Color4(1,1,1,1));
-        tree=Upload(width,height,d=>{
-            if(backdrop)Art.Backdrop(d,width,height);
+        composition.Snowmen.Add(new SnowFigure(new DeskPoint(.75,.025),3));
+        return composition;
+    }
+    public OriginalSceneAssets(ID2D1DeviceContext dc,int width,int height,SceneRequest request)
+    {
+        this.dc=dc;this.width=width;this.height=height;color=dc.CreateSolidColorBrush(new Color4(1,1,1,1));
+        try{
+            Adopt(BakeScene(width,height,request));
+            for(int i=0;i<deer.Length;i++){
+                int pose=i-30;deer[i]=Upload(155,125,BakePixels(155,125,d=>{d.PushTransform(new MatrixTransform(1,0,0,-1,77.5,120));Art.Reindeer(d,Math.Asin(pose/30d));d.Pop();}));
+            }
+            for(int i=0;i<stars.Length;i++){
+                var col=(OrnamentColor)i;stars[i]=Upload(32,32,BakePixels(32,32,d=>Art.Star(d,16,16,12,col)));
+            }
+        }catch{Dispose();throw;}
+    }
+    public static BakedScene BakeScene(int width,int height,SceneRequest request)
+    {
+        var c=request.Composition;
+        var layout=SceneLayout.Calculate(width,height,c.Tree,c.Scale);
+        void PushTree(DrawingContext d)=>d.PushTransform(new MatrixTransform(layout.Scale,0,0,-layout.Scale,layout.Left,layout.Baseline));
+        byte[] treePixels=BakePixels(width,height,d=>{
+            if(request.Backdrop)Art.Backdrop(d,width,height);
             PushTree(d);Art.Tree(d);
-            foreach(var g in composition.Garlands)Art.Garland(d,g,g.Tinsel?LightMode.Steady:LightMode.Off,0,false);
+            foreach(var g in c.Garlands)Art.Garland(d,g,g.Tinsel?LightMode.Steady:LightMode.Off,0,false);
             d.Pop();
         });
-        decor=Upload(width,height,d=>{
+        byte[] decorPixels=BakePixels(width,height,d=>{
             PushTree(d);
-            foreach(var o in composition.Ornaments)Art.Ornament(d,o);
-            foreach(var (p,c) in new[]{(new DeskPoint(.23,.015),OrnamentColor.Ruby),(new DeskPoint(.50,.012),OrnamentColor.Ice),(new DeskPoint(.78,.015),OrnamentColor.Green)}){
-                var pos=Art.TreeLocal(p);Art.Gift(d,pos.X,pos.Y,c);
+            foreach(var o in c.Ornaments)Art.Ornament(d,o);
+            if(request.Presents){
+                var colors=new[]{OrnamentColor.Ruby,OrnamentColor.Ice,OrnamentColor.Green};
+                for(int i=0;i<3;i++){var pos=Art.TreeLocal(SceneInteraction.GiftPositions[i]);Art.Gift(d,pos.X,pos.Y,colors[i]);}
             }
             d.Pop();
-            foreach(var figure in composition.Snowmen){
+            foreach(var figure in c.Snowmen){
                 var p=layout.PixelPoint(figure.Point);double fs=Math.Min(1,height/680d),half=45*fs,full=180*fs;
                 d.PushTransform(new MatrixTransform(fs,0,0,-fs,Math.Clamp(p.X,half,Math.Max(half,width-half)),Math.Clamp(p.Y,full,Math.Max(full,height-10))));Art.Snowman(d,figure.Stage);d.Pop();
             }
-            // Representative existing snowman, using the original 3-step art.
-            d.PushTransform(new MatrixTransform(.7,0,0,-.7,width*.75,height-15));Art.Snowman(d,3);d.Pop();
         });
         var list=new List<(float,float,OrnamentColor,int)>();
-        foreach(var g in composition.Garlands.Where(g=>!g.Tinsel)){
+        foreach(var g in c.Garlands.Where(g=>!g.Tinsel)){
             var p=g.Points.Select(Art.TreeLocal).ToArray();double next=0,run=0;int index=0;
             for(int i=1;i<p.Length;i++){
                 double len=(p[i]-p[i-1]).Length;if(len<.001)continue;
@@ -75,17 +88,9 @@ internal sealed class OriginalSceneAssets : IDisposable
                 run+=len;
             }
         }
-        bulbs=list.ToArray();
-        // Bake the original bounded deer pose atlas and star sprites once, not every frame.
-        for(int i=0;i<deer.Length;i++){
-            int pose=i-30;deer[i]=Upload(155,125,d=>{d.PushTransform(new MatrixTransform(1,0,0,-1,77.5,120));Art.Reindeer(d,Math.Asin(pose/30d));d.Pop();});
-        }
-        for(int i=0;i<stars.Length;i++){
-            var col=(OrnamentColor)i;stars[i]=Upload(32,32,d=>Art.Star(d,16,16,12,col));
-        }
+        return new BakedScene(treePixels,decorPixels,layout,list.ToArray());
     }
-    void PushTree(DrawingContext d)=>d.PushTransform(new MatrixTransform(layout.Scale,0,0,-layout.Scale,layout.Left,layout.Baseline));
-    ID2D1Bitmap1 Upload(int w,int h,Action<DrawingContext> render)
+    static byte[] BakePixels(int w,int h,Action<DrawingContext> render)
     {
         byte[] pixels=new byte[checked(w*h*4)];
         lock(AssetGate){
@@ -94,6 +99,10 @@ internal sealed class OriginalSceneAssets : IDisposable
             var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
             bitmap.Render(visual);bitmap.CopyPixels(pixels,w*4,0);
         }
+        return pixels;
+    }
+    ID2D1Bitmap1 Upload(int w,int h,byte[] pixels)
+    {
         var handle=GCHandle.Alloc(pixels,GCHandleType.Pinned);
         try{
             var uploaded=dc.CreateBitmap(new SizeI(w,h),handle.AddrOfPinnedObject(),(uint)(w*4),
@@ -101,22 +110,31 @@ internal sealed class OriginalSceneAssets : IDisposable
             AssetUploads++;return uploaded;
         }finally{handle.Free();}
     }
+    public void Adopt(BakedScene scene)
+    {
+        var t=Upload(width,height,scene.Tree);
+        ID2D1Bitmap1 d;
+        try{d=Upload(width,height,scene.Decor);}catch{t.Dispose();throw;}
+        tree?.Dispose();decor?.Dispose();tree=t;decor=d;
+        layout=scene.Layout;bulbs=scene.Bulbs;
+    }
     void Fill(float x,float y,float radius,Color4 c){color.Color=c;dc.FillEllipse(new Vortice.Direct2D1.Ellipse(new Vector2(x,y),radius,radius),color);}
     void Bitmap(ID2D1Bitmap1 bitmap,float left,float top,float w,float h,float opacity=1){
         dc.DrawBitmap(bitmap,new Vortice.RawRectF(left,top,left+w,top+h),opacity,InterpolationMode.Linear,null,null);
     }
-    public void Draw(double time,bool reduced)
+    public void Draw(double time,bool reduced,LightMode lights,bool reindeer)
     {
         Bitmap(tree,0,0,width,height);
         float s=(float)layout.Scale;
-        foreach(var (x,y,col,index) in bulbs){
+        if(lights!=LightMode.Off)foreach(var (x,y,col,index) in bulbs){
             var source=((SolidColorBrush)Art.Paint(col)).Color;
-            float pulse=(float)GarlandLighting.Brightness(LightMode.Twinkle,reduced,time,index);
+            float pulse=(float)GarlandLighting.Brightness(lights,reduced,time,index);
             Fill(x,y,9*s,new Color4(source.R/255f,source.G/255f,source.B/255f,.16f*pulse));
             Fill(x,y,3.8f*s,new Color4(source.R/255f,source.G/255f,source.B/255f,.10f+.90f*pulse));
             Fill(x-s,y-s,1.2f*s,new Color4(1,1,1,pulse));
         }
         Bitmap(decor,0,0,width,height);
+        if(!reindeer)return;
         double ds=Math.Clamp(height/900d,.4,.85),margin=Math.Min(width/2d,80*ds),distance=Math.Max(0,width-2*margin),travel=distance/42;
         double period=Math.Max(2,2*travel+3),phase=time%period;bool facingRight=phase<travel+1.5;
         double fraction=travel<.01?0:facingRight?Math.Clamp(phase/travel,0,1):1-Math.Clamp((phase-travel-1.5)/travel,0,1);
@@ -143,5 +161,51 @@ internal sealed class OriginalSceneAssets : IDisposable
         }
     }
     public DeskPoint TreeSample=>layout.TreePixel(new DeskPoint(.5,.4));
-    public void Dispose(){tree.Dispose();decor.Dispose();foreach(var b in deer)b?.Dispose();foreach(var b in stars)b?.Dispose();color.Dispose();}
+    public void Dispose(){tree?.Dispose();decor?.Dispose();foreach(var b in deer)b?.Dispose();foreach(var b in stars)b?.Dispose();color.Dispose();}
+}
+
+// A bounded latest-state mailbox: only one pending and one completed snapshot. Stale
+// completions are discarded, and the UI/render threads never synchronously wait for a bake.
+internal sealed class SceneAssetBaker:IDisposable
+{
+    readonly int width,height;
+    readonly object gate=new();
+    readonly AutoResetEvent wake=new(false);
+    readonly CancellationTokenSource stop=new();
+    readonly Thread worker;
+    (SceneRequest Request,long Generation)? pending;
+    BakedScene? completed;
+    long generation;
+    Exception? error;
+    public SceneAssetBaker(int width,int height){
+        this.width=width;this.height=height;
+        worker=new Thread(Run){Name="Winter Desk static asset baker",IsBackground=true};
+        worker.SetApartmentState(ApartmentState.STA);worker.Start();
+    }
+    public void Submit(SceneRequest request){
+        lock(gate){pending=(request,++generation);completed=null;}
+        wake.Set();
+    }
+    public BakedScene? Take(){
+        lock(gate){
+            if(error!=null)throw new InvalidOperationException("Static asset bake failed",error);
+            var current=completed;completed=null;return current;
+        }
+    }
+    void Run(){
+        try{
+            while(!stop.IsCancellationRequested){
+                if(WaitHandle.WaitAny([stop.Token.WaitHandle,wake])==0)break;
+                (SceneRequest Request,long Generation)? job;
+                lock(gate){job=pending;pending=null;}
+                if(job is not {} j)continue;
+                var baked=OriginalSceneAssets.BakeScene(width,height,j.Request);
+                lock(gate){if(j.Generation==generation)completed=baked;}
+            }
+        }catch(Exception e){lock(gate)error=e;}
+    }
+    public void Dispose(){
+        stop.Cancel();wake.Set();
+        if(worker.Join(TimeSpan.FromSeconds(5))){wake.Dispose();stop.Dispose();}
+    }
 }

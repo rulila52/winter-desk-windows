@@ -47,3 +47,14 @@ The optional --winter-scene mode links the existing Art and WinterDesk.Core rath
     .\out\gpu-scene-preview\WinterDesk.GpuProbe.exe --preview --winter-scene
 
 Original-workload hidden dual 1920x1080 and 1080x1920: GPU alpha/tree pixel readback PASS, 68 assets uploaded once each, 544 accepted submissions per surface over about 9 seconds. Mean frame intervals 16.72-16.73ms, p95 17.05-17.07ms, draw+submit p95 0.50/0.54ms, posted UI queue p95 0.65ms. This is not physical DWM FPS. Core test and stable WPF fallback publish/offscreen smoke/panel tests all passed. Keep the prior gpu-probe directory unchanged during user testing.
+
+## Interaction parity and asynchronous editable GPU scene
+
+Both WPF fallback and GPU controlled test-window hosts now use SceneInteraction in WinterDesk.Core for exact branch and hit-target rules, ornament drag, tree move, star snapping, multicolor/tinsel stroke, erase, gifts, snowballs and snowman stages. Core regression tests cover passive mode, outside branch rejection, interrupted stroke, finish/capture reset, disabled gifts, and erase. GPU test host uses independent per-window compositions, tool/mode/color selectors, lights, presents/backdrop/reindeer/reduce-motion, Surprise/Undress/Reset/Undo and Clear effects. Right click is a diagnostic burst shortcut in Play only; proper gift tool follows the original hit target. This does not save to real Winter Desk data or yet implement the real desktop shell/tray lifecycle.
+
+A bounded latest-state mailbox transfers scene copies, not mutable UI-owned state. A dedicated STA worker bakes dirty static art into CPU pixels and publishes only the latest completed job; the GPU worker uploads/adopts two textures while rendering existing ones, rather than blocking its frame loop on WPF asset generation. Use:
+    dotnet publish experiments/WinterDesk.GpuProbe/WinterDesk.GpuProbe.csproj -c Release -r win-x64 --self-contained true -o out/gpu-interaction-preview
+    .\out\gpu-interaction-preview\WinterDesk.GpuProbe.exe --dual --winter-scene --scenario
+    .\out\gpu-interaction-preview\WinterDesk.GpuProbe.exe --preview --winter-scene
+
+Full Core interaction/layout/model tests and original WPF fallback publish/offscreen smoke/panel tests PASS. Hardware hidden two-display edit scenario PASS after a transient no-log startup failure: NVIDIA GeForce RTX 5060 Laptop GPU level 11_1, 555 accepted submissions each, mean 16.70ms and p95 17.11/17.09ms; draw+submit p95 0.58/0.57ms; posted UI queue p95 0.76ms. Editable display got 1 static request/adoption and 70 uploaded textures, untouched display got 0/0 and 68 uploads; both retained snow density/pause/resume and real GPU tree/alpha readback passed. No physical display FPS claim. GPU uploads, actual cross-process passive hit-testing, topology/DPI/device loss and full desktop/tray/settings persistence still need production integration/acceptance.

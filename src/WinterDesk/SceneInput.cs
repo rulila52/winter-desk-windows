@@ -32,41 +32,19 @@ internal sealed partial class SceneView
     internal void AddEffect(Point p,bool gift){if(effects.Count>=28)effects.RemoveAt(0);effects.Add(new(new Point(p.X,ActualHeight-12),p,0,gift));DrawEffectsLayer();}
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e){
         base.OnMouseLeftButtonDown(e);if(Mode==DeskMode.Atmosphere)return;e.Handled=true;Focus();var p=e.GetPosition(this);
-        if(Mode==DeskMode.Play){
-            if(Tool==DeskTool.Snowman){Composition.AddSnow(Normalized(p));Save();}
-            else if(Tool==DeskTool.Gifts){var gp=TreePoint(p);if(Settings.Presents&&GiftPositions.Any(g=>Math.Abs(g.X-gp.X)<.095&&gp.Y>=0&&gp.Y<.13))AddEffect(p,true);}
-            else AddEffect(p,false);
-            return;
-        }
-        var point=TreePoint(p);
-        switch(Tool){
-            case DeskTool.MoveTree:
-                if(TreeGeometry.Contains(point)){var(x,b,s)=LayoutTree();offset=p-new Point(x+150*s,b);movingTree=true;CaptureMouse();}break;
-            case DeskTool.Ornament:
-                if(TreeGeometry.Contains(point)){
-                    double min=.035;for(int i=0;i<Composition.Ornaments.Count;i++){var o=Composition.Ornaments[i];if(!o.Star&&o.Point.Distance(point)<min){ornamentIndex=i;min=o.Point.Distance(point);}}
-                    if(ornamentIndex>=0)CaptureMouse();else if(Composition.AddOrnament(point,Color))Save();
-                }break;
-            case DeskTool.Star:if(Composition.AddOrnament(point,Color,true))Save();break;
-            case DeskTool.Erase:
-                if(Composition.Erase(point))Save();else{int i=Composition.Snowmen.FindIndex(m=>m.Point.Distance(Normalized(p))<.08);if(i>=0){Composition.Snowmen.RemoveAt(i);Save();}}break;
-            case DeskTool.Lights:
-            case DeskTool.Tinsel:if(TreeGeometry.Contains(point)){stroke.Clear();stroke.Add(point);strokeEnded=false;CaptureMouse();}break;
-        }
+        var result=gesture.Press(Composition,Layout(),Mode,Tool,Color,Settings.Presents,p.X,p.Y);
+        if(result.Capture)CaptureMouse();
+        if(result.Persist)Save();
+        if(result.Effect!=SceneEffectKind.None)AddEffect(p,result.Effect==SceneEffectKind.Gift);
     }
     protected override void OnMouseMove(MouseEventArgs e){
         base.OnMouseMove(e);if(Mode!=DeskMode.Decorate||e.LeftButton!=MouseButtonState.Pressed)return;
-        var p=e.GetPosition(this);var q=TreePoint(p);
-        if(ornamentIndex>=0&&ornamentIndex<Composition.Ornaments.Count&&TreeGeometry.Contains(q))Composition.Ornaments[ornamentIndex]=Composition.Ornaments[ornamentIndex] with{Point=q};
-        else if(movingTree)Composition.Tree=Normalized(p-offset);
-        else if(stroke.Count>0&&!strokeEnded){if(!TreeGeometry.SegmentFits(stroke[^1],q))strokeEnded=true;else if(stroke.Count<400&&stroke[^1].Distance(q)>.008)stroke.Add(q);}
-        InvalidateVisual();
+        var p=e.GetPosition(this);
+        gesture.Drag(Composition,Layout(),p.X,p.Y);InvalidateVisual();
     }
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e){base.OnMouseLeftButtonUp(e);if(Mode!=DeskMode.Atmosphere){FinishGesture();e.Handled=true;}}
     public void FinishGesture(){
-        bool dirty=movingTree||ornamentIndex>=0;
-        if(stroke.Count>0)dirty|=Composition.AddGarland(stroke,Color,Tool==DeskTool.Tinsel,Multicolor);
-        movingTree=false;ornamentIndex=-1;stroke.Clear();strokeEnded=false;
+        bool dirty=gesture.Finish(Composition,Tool,Color,Multicolor);
         if(IsMouseCaptured)ReleaseMouseCapture();
         if(dirty)Save();else InvalidateVisual();
     }
